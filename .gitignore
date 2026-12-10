@@ -1,0 +1,5 @@
+*.log
+logs/
+*.json
+*.db
+*.sqlite3

@@ -1,0 +1,2 @@
+- ao cancelar upload ele ainda usa as pré definições do ultimo upload, caso não seja encerrado
+- melhorar o sistema de criar grupo e ativar tópicos, visto que ele só cria não ativa os tópicos em formato de "lista" no telegram

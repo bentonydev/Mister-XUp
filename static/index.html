@@ -1,0 +1,2384 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark" data-eco="false">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>✕ — Telegram Uploader Pro</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+
+  <!-- ======================== CENA VETORIAL LEVE ======================== -->
+  <div class="scene-layer" aria-hidden="true">
+    <div class="ambient-orb"></div>
+    <div class="ambient-orb-2"></div>
+
+    <svg id="sceneSvg" class="scene-svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice">
+      <path d="M0,760 Q360,690 760,745 T1440,720 L1440,900 L0,900 Z" fill="var(--ground-fill)" opacity="0.62" />
+
+      <g id="treeGroup" opacity="0.9">
+        <path
+          d="M118,900 C138,760 155,660 198,555 C235,465 215,380 285,295 C330,240 410,210 510,185
+             L495,212 C425,235 360,268 325,315 C285,370 296,445 278,525 C262,600 245,730 265,900 Z"
+          fill="var(--tree-trunk)"
+        />
+        <path d="M210,500 C145,450 92,415 24,385 L34,365 C106,390 165,425 224,468 Z" fill="var(--tree-trunk)" />
+        <path d="M262,380 C360,330 480,315 620,285 L616,304 C488,336 376,360 278,412 Z" fill="var(--tree-trunk-hi)" />
+        <path d="M280,305 C265,220 220,165 155,115 L178,108 C242,155 288,215 304,295 Z" fill="var(--tree-trunk-hi)" />
+
+        <g class="tree-canopy-sway">
+          <ellipse cx="140" cy="195" rx="175" ry="95" fill="var(--foliage-1)" opacity="0.86" />
+          <ellipse cx="330" cy="165" rx="200" ry="105" fill="var(--foliage-1)" opacity="0.84" />
+          <ellipse cx="525" cy="215" rx="165" ry="82" fill="var(--foliage-1)" opacity="0.8" />
+          <ellipse cx="85" cy="340" rx="140" ry="74" fill="var(--foliage-1)" opacity="0.84" />
+
+          <ellipse cx="185" cy="175" rx="150" ry="78" fill="var(--foliage-2)" opacity="0.9" />
+          <ellipse cx="370" cy="150" rx="168" ry="84" fill="var(--foliage-2)" opacity="0.9" />
+          <ellipse cx="565" cy="250" rx="140" ry="68" fill="var(--foliage-2)" opacity="0.86" />
+          <ellipse cx="115" cy="315" rx="115" ry="58" fill="var(--foliage-2)" opacity="0.88" />
+        </g>
+
+        <g class="tree-canopy-sway-2">
+          <ellipse cx="220" cy="152" rx="110" ry="52" fill="var(--foliage-3)" opacity="0.82" />
+          <ellipse cx="415" cy="135" rx="125" ry="56" fill="var(--foliage-3)" opacity="0.78" />
+          <ellipse cx="595" cy="235" rx="95" ry="44" fill="var(--foliage-3)" opacity="0.75" />
+          <ellipse cx="135" cy="296" rx="82" ry="38" fill="var(--foliage-3)" opacity="0.75" />
+          <circle cx="485" cy="308" r="36" fill="var(--foliage-3)" opacity="0.7" />
+          <circle cx="670" cy="276" r="42" fill="var(--foliage-2)" opacity="0.76" />
+        </g>
+      </g>
+
+      <g id="tigerScene" opacity="0.92">
+        <path d="M840,860 C855,792 925,758 1035,756 C1148,754 1235,786 1272,852 L1290,900 L820,900 Z" fill="var(--rock-1)" />
+        <path d="M890,825 C940,782 1030,768 1135,778 C1195,784 1232,808 1254,845 L1185,848 C1095,826 985,824 890,825 Z" fill="var(--rock-2)" opacity="0.7" />
+
+        <path class="tiger-tail" d="M1140,742 C1198,742 1238,712 1255,668 C1264,644 1284,644 1286,664 C1288,708 1236,766 1148,766 Z" fill="var(--tiger-body)" />
+        <g class="tiger-tail" fill="var(--tiger-stripe)">
+          <path d="M1202,732 L1214,748 L1204,752 L1192,736 Z" />
+          <path d="M1236,704 L1250,715 L1242,724 L1228,712 Z" />
+          <path d="M1260,670 L1278,676 L1274,686 L1256,680 Z" />
+        </g>
+
+        <g class="tiger-breathe">
+          <path d="M952,758 C955,692 982,638 1026,612 C1065,589 1126,605 1152,656 C1172,695 1170,742 1150,762 L952,762 Z" fill="var(--tiger-body)" />
+          <path d="M1072,610 C1118,612 1154,650 1164,705 C1168,728 1162,748 1148,762 L1090,762 C1106,725 1106,665 1072,610 Z" fill="var(--tiger-shade)" opacity="0.72" />
+          <path d="M968,756 C968,695 985,656 1014,638 C1030,665 1032,712 1026,756 Z" fill="var(--tiger-belly)" opacity="0.92" />
+          <path d="M944,764 C940,732 954,684 976,668 L1000,678 C986,706 984,740 992,766 Z" fill="var(--tiger-body)" />
+          <path d="M1006,766 C1006,734 1018,690 1036,675 L1056,688 C1044,715 1044,744 1052,766 Z" fill="var(--tiger-shade)" />
+          <ellipse cx="964" cy="766" rx="24" ry="11" fill="var(--tiger-belly)" />
+          <ellipse cx="1028" cy="768" rx="23" ry="11" fill="var(--tiger-body)" />
+
+          <path d="M978,616 C966,584 982,550 1016,544 C1050,538 1078,562 1074,598 C1070,628 1048,648 1016,648 C992,648 982,634 978,616 Z" fill="var(--tiger-body)" />
+          <path d="M984,562 L976,530 L1004,548 Z" fill="var(--tiger-body)" />
+          <path d="M986,554 L982,538 L996,548 Z" fill="var(--tiger-stripe)" />
+          <path d="M1044,546 L1068,528 L1066,562 Z" fill="var(--tiger-body)" />
+          <path d="M1050,548 L1062,538 L1062,554 Z" fill="var(--tiger-stripe)" />
+          <path d="M968,612 C968,596 984,588 1004,592 C1022,596 1026,618 1012,630 C994,640 970,630 968,612 Z" fill="var(--tiger-belly)" />
+          <polygon points="978,608 994,608 986,618" fill="var(--tiger-nose)" />
+
+          <ellipse cx="998" cy="584" rx="7" ry="4.5" transform="rotate(-8 998 584)" fill="var(--tiger-eye)" />
+          <ellipse cx="1032" cy="584" rx="7" ry="4.5" transform="rotate(8 1032 584)" fill="var(--tiger-eye)" />
+          <circle cx="997" cy="584" r="2.2" fill="#0b0c10" />
+          <circle cx="1031" cy="584" r="2.2" fill="#0b0c10" />
+
+          <g fill="var(--tiger-stripe)" opacity="0.9">
+            <path d="M1008,546 L1026,546 L1020,564 L1014,564 Z" />
+            <path d="M994,554 L1006,560 L1002,568 L990,562 Z" />
+            <path d="M1042,554 L1030,560 L1034,568 L1046,562 Z" />
+            <path d="M1054,596 L1072,592 L1070,602 L1052,604 Z" />
+            <path d="M1048,612 L1068,612 L1064,620 L1044,618 Z" />
+            <path d="M1046,620 C1062,642 1068,668 1062,692 C1054,672 1046,648 1034,628 Z" />
+            <path d="M1076,612 C1094,638 1102,672 1094,704 C1084,678 1076,646 1064,620 Z" />
+            <path d="M1108,622 C1126,648 1134,684 1126,718 C1116,690 1108,656 1096,630 Z" />
+            <path d="M1136,648 C1150,672 1156,704 1148,732 C1140,706 1132,680 1124,658 Z" />
+            <path d="M956,702 L982,708 L978,718 L952,712 Z" />
+            <path d="M950,726 L978,730 L976,740 L948,736 Z" />
+          </g>
+        </g>
+      </g>
+    </svg>
+  </div>
+
+  <canvas id="leafCanvas"></canvas>
+
+  <!-- ======================== CONTEÚDO INTERATIVO ======================== -->
+  <div class="app-root">
+    <!-- PORTAL DE ENTRADA -->
+    <section id="gateView" class="gate-wrapper">
+      <div class="gate-card">
+        <div class="gate-controls-bar">
+          <button id="gateEcoToggle" class="eco-pill" type="button" title="Alternar Modo Eco (ativa automaticamente em 60s)">
+            <span class="eco-dot"></span>
+            <span class="eco-label">Eco em 60s</span>
+          </button>
+          <button id="gateThemeToggle" class="theme-pill" type="button" title="Alternar tema de cor">
+            <span class="theme-dot"></span>
+            <span class="theme-label">Sakura</span>
+          </button>
+        </div>
+
+        <button id="xSealBtn" class="x-emblem-btn" title="Confirmar critério ✕">✕</button>
+        <h1 class="gate-title">Acesso Restrito</h1>
+        <p class="gate-sub">Pré-requisitos: confirmar o símbolo ✕ e conta Telegram registrada</p>
+
+        <div class="prereq-list">
+          <div id="pillSymbol" class="prereq-pill">1. Símbolo ✕</div>
+          <div id="pillAccount" class="prereq-pill">2. Conta Telegram</div>
+        </div>
+
+        <div class="field">
+          <label class="field-label" for="gateSymbol">Critério de Entrada (digite x ou clique no ✕)</label>
+          <input type="text" id="gateSymbol" placeholder="x" autocomplete="off" />
+        </div>
+
+        <div id="existingAccountBox" class="hidden">
+          <div class="list-card selected">
+            <div>
+              <strong id="gateAccName">Conta conectada</strong>
+              <div style="font-size:12px;color:var(--text-muted)" id="gateAccMeta"></div>
+            </div>
+            <button class="btn btn-sm" id="btnSwitchAccount" type="button">Trocar</button>
+          </div>
+        </div>
+
+        <div id="registerAccountBox">
+          <div class="grid-2">
+            <div class="field">
+              <label class="field-label">API ID</label>
+              <input type="number" id="regApiId" placeholder="12345678" />
+            </div>
+            <div class="field">
+              <label class="field-label">Sessão</label>
+              <input type="text" id="regSession" value="conta_principal" />
+            </div>
+          </div>
+          <div class="field">
+            <label class="field-label">API Hash</label>
+            <input type="password" id="regApiHash" placeholder="my.telegram.org" />
+          </div>
+          <div class="field">
+            <label class="field-label">Telefone (com DDI)</label>
+            <div class="row">
+              <input type="text" id="regPhone" placeholder="+5584999999999" style="flex:1" />
+              <button class="btn" id="btnSendCode" type="button">Enviar Código</button>
+            </div>
+          </div>
+
+          <div id="stepCode" class="field hidden">
+            <label class="field-label">Código do Telegram</label>
+            <div class="row">
+              <input type="text" id="regCode" placeholder="12345" style="flex:1" />
+              <button class="btn btn-accent" id="btnVerifyCode" type="button">Validar</button>
+            </div>
+          </div>
+
+          <div id="stepPassword" class="field hidden">
+            <label class="field-label">Senha 2FA</label>
+            <div class="row">
+              <input type="password" id="regPassword" placeholder="Sua senha 2FA" style="flex:1" />
+              <button class="btn btn-accent" id="btnVerifyPwd" type="button">Confirmar</button>
+            </div>
+          </div>
+        </div>
+
+        <button id="btnUnlock" class="btn btn-accent btn-full" style="margin-top:8px;">
+          ✕ Entrar no Painel
+        </button>
+        <div id="gateMsg" class="status-msg"></div>
+      </div>
+    </section>
+
+    <!-- PAINEL PRINCIPAL -->
+    <main id="appView" class="app-shell hidden">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-x">✕</div>
+          <div>
+            <div style="font-weight:700;letter-spacing:0.08em;">UPLOADER PRO</div>
+            <div style="font-size:11.5px;color:var(--text-muted)" id="topAccountInfo">—</div>
+          </div>
+        </div>
+
+        <div class="row">
+          <span id="badgePremium" class="badge">Padrão 2 GB</span>
+          <span id="badgeEncoder" class="badge accent">Encoder: —</span>
+
+          <div class="row" style="gap:8px;padding:4px 10px;border-radius:99px;border:1px solid var(--border);background:var(--surface-sub);">
+            <span style="font-family:var(--mono);font-size:11px;color:var(--text-muted);">Fantasma</span>
+            <label class="switch">
+              <input type="checkbox" id="chkGhostMode" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+
+          <button id="topEcoToggle" class="eco-pill" type="button" title="Alternar Modo Eco manualmente">
+            <span class="eco-dot"></span>
+            <span class="eco-label">Eco em 60s</span>
+          </button>
+
+          <button id="topThemeToggle" class="theme-pill" type="button">
+            <span class="theme-dot"></span>
+            <span class="theme-label">Sakura</span>
+          </button>
+
+          <button class="btn btn-sm" id="btnLock" type="button">Bloquear</button>
+        </div>
+      </header>
+
+      <nav class="tabs">
+        <button class="tab-btn active" data-tab="tabUpload">Upload & Destino</button>
+        <button class="tab-btn" data-tab="tabOrganize">Organizar Canal</button>
+        <button class="tab-btn" data-tab="tabPresets">Padrões, Mensagens & Figurinha Invisível</button>
+        <button class="tab-btn" data-tab="tabBots">Bots em Rotação</button>
+      </nav>
+
+      <!-- ============ ABA 1: UPLOAD ============ -->
+      <section id="tabUpload" class="tab-pane">
+        <div class="grid-2">
+          <div class="glass-panel">
+            <h2 class="section-title">1. Raiz Local & Organização</h2>
+
+            <div class="field">
+              <label class="field-label">Pasta Raiz Local</label>
+              <div class="row">
+                <input type="text" id="upRootPath" placeholder="/media/thorzin/Armazenamento 1/cursos" style="flex:1" />
+                <button class="btn" id="btnScan" type="button">Escanear</button>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label class="field-label">Modo de Organização</label>
+                <select id="upOrgMode">
+                  <option value="subpastas">Por Subpastas (1º nível = Tópicos)</option>
+                  <option value="linha_unica">Linha Única (Ordem Crescente)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="field-label">Padrão de Mensagens</label>
+                <select id="upPresetSelect"></select>
+              </div>
+            </div>
+
+            <div id="scanResultBox" class="status-msg" style="margin-bottom:14px;"></div>
+
+            <!-- SELEÇÃO INDIVIDUAL DE TÓPICOS A ENVIAR -->
+            <div id="topicFilterBox" class="option-box hidden">
+              <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+                <strong style="font-size:12.5px;">Tópicos a enviar (desmarque os já completos)</strong>
+                <button class="btn btn-sm" id="btnToggleAllTopics" type="button">Marcar / Desmarcar</button>
+              </div>
+              <div id="topicCheckboxesList"></div>
+            </div>
+
+            <div class="option-box">
+              <label class="switch-row">
+                <div class="switch-meta">
+                  <strong>Tags # por Aula + Mini Tabelas + Tabela Geral</strong>
+                  <span>Cria índice com #TAG em cada módulo e vincula tudo na Tabela Geral</span>
+                </div>
+                <span class="switch">
+                  <input type="checkbox" id="upEnableTables" checked />
+                  <span class="slider"></span>
+                </span>
+              </label>
+
+              <div id="tablesOptionsBox" style="margin-top:12px;">
+                <div class="grid-2">
+                  <div class="field" style="margin-bottom:8px;">
+                    <label class="field-label">Estilo das Tags #</label>
+                    <select id="upTagStyle">
+                      <option value="letras000">Letras + 000 (ex: #AA000, #PT000)</option>
+                      <option value="prefixo_num">Prefixo + Número (ex: #A001, #A002)</option>
+                      <option value="modulo_aula">Módulo + Aula (ex: #M01A01)</option>
+                    </select>
+                  </div>
+                  <div class="field" style="margin-bottom:8px;">
+                    <label class="field-label">Início / Prefixo da Tag</label>
+                    <input type="text" id="upTagPrefix" value="AA" placeholder="AA, PT ou A" maxlength="6" />
+                  </div>
+                </div>
+                <div class="row" style="justify-content:space-between;margin-top:6px;">
+                  <label class="switch-row" style="gap:8px;">
+                    <span style="font-size:12px;color:var(--text-muted);">Fixar Tabela Geral</span>
+                    <span class="switch">
+                      <input type="checkbox" id="upPinGeneralTable" checked />
+                      <span class="slider"></span>
+                    </span>
+                  </label>
+                  <label class="switch-row" style="gap:8px;">
+                    <span style="font-size:12px;color:var(--text-muted);">#TAG em Blockquote</span>
+                    <span class="switch">
+                      <input type="checkbox" id="upTagBlockquote" checked />
+                      <span class="slider"></span>
+                    </span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div class="option-box">
+              <label class="switch-row">
+                <div class="switch-meta">
+                  <strong>Usar Progresso do Banco de Dados (progresso.db)</strong>
+                  <span id="dbStatsText">Pula arquivos já enviados e salva retomada automática</span>
+                </div>
+                <span class="switch">
+                  <input type="checkbox" id="upUseProgressDb" checked />
+                  <span class="slider"></span>
+                </span>
+              </label>
+              <div class="row" style="margin-top:10px;justify-content:space-between;">
+                <span class="badge" id="dbBadgeCount">0 registros salvos</span>
+                <button class="btn btn-sm btn-danger" id="btnClearDb" type="button">Limpar Histórico DB</button>
+              </div>
+            </div>
+
+            <h2 class="section-title" style="margin-top:18px;">2. Destino no Telegram</h2>
+            <div class="grid-2">
+              <div class="field">
+                <label class="field-label">Ação de Destino</label>
+                <select id="upDestMode">
+                  <option value="existing">Escolher Grupo / Canal Existente</option>
+                  <option value="create_forum">Criar Grupo com Tópicos (Fórum)</option>
+                  <option value="create_channel">Criar Canal automaticamente</option>
+                </select>
+              </div>
+              <div class="field" id="forumLayoutBox">
+                <label class="field-label">Formato dos Tópicos</label>
+                <select id="upForumLayout">
+                  <option value="list" selected>Lista (Padrão Telegram)</option>
+                  <option value="tabs">Abas</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="destExistingBox">
+              <div class="field">
+                <label class="field-label">Grupo / Canal</label>
+                <div class="row">
+                  <select id="upDestId" style="flex:1"></select>
+                  <button class="btn" id="btnLoadDialogs" type="button">Atualizar</button>
+                </div>
+              </div>
+              <div class="option-box">
+                <label class="switch-row">
+                  <div class="switch-meta">
+                    <strong>Ativar Tópicos (modo Lista) no grupo selecionado</strong>
+                    <span>Migra grupo básico para Supergrupo e habilita Tópicos automaticamente</span>
+                  </div>
+                  <span class="switch">
+                    <input type="checkbox" id="upConvertExistingForum" />
+                    <span class="slider"></span>
+                  </span>
+                </label>
+              </div>
+            </div>
+
+            <div id="destCreateBox" class="hidden">
+              <div class="grid-2">
+                <div class="field">
+                  <label class="field-label">Nome do Novo Destino</label>
+                  <input type="text" id="upNewTitle" placeholder="Ex: Acervo Biologia 2026" />
+                </div>
+                <div class="field">
+                  <label class="field-label">Descrição</label>
+                  <input type="text" id="upNewDesc" value="Acervo organizado automaticamente" />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="glass-panel">
+            <h2 class="section-title">3. Velocidade, Anti-Ban & Thumbnail</h2>
+
+            <div class="grid-2">
+              <div class="field">
+                <label class="field-label">Perfil Anti-Ban</label>
+                <select id="upSpeedProfile">
+                  <option value="seguro">Seguro (Conservador)</option>
+                  <option value="equilibrado" selected>Equilibrado</option>
+                  <option value="turbo">Turbo (Rotação de Bots)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="field-label">Conexões Paralelas (FastTelethon)</label>
+                <input type="number" id="upParallelConns" min="1" max="8" value="4" />
+              </div>
+            </div>
+
+            <div class="option-box">
+              <label class="switch-row">
+                <div class="switch-meta">
+                  <strong>Rotação de Bots MTProto</strong>
+                  <span>Protege a conta pessoal; arquivos &gt;2 GB vão pela Premium</span>
+                </div>
+                <span class="switch">
+                  <input type="checkbox" id="upUseBots" checked />
+                  <span class="slider"></span>
+                </span>
+              </label>
+            </div>
+
+            <div class="option-box">
+              <label class="switch-row">
+                <div class="switch-meta">
+                  <strong>Promover Bots automaticamente</strong>
+                  <span>Adiciona e configura permissões de admin no destino</span>
+                </div>
+                <span class="switch">
+                  <input type="checkbox" id="upPromoteBots" checked />
+                  <span class="slider"></span>
+                </span>
+              </label>
+            </div>
+
+            <div class="grid-2" style="margin-top:12px;">
+              <div class="field">
+                <label class="field-label">Modo de Thumbnail</label>
+                <select id="upThumbMode">
+                  <option value="video_auto">Frame automático de cada vídeo</option>
+                  <option value="imagem">Imagem fixa (.jpg/.png)</option>
+                  <option value="video_fixo">Frame de um vídeo específico</option>
+                  <option value="nenhuma">Sem thumbnail personalizada</option>
+                </select>
+              </div>
+              <div class="field" id="thumbSecBox">
+                <label class="field-label">Segundo do Frame</label>
+                <input type="number" id="upThumbSec" value="5" min="0" />
+              </div>
+            </div>
+
+            <div class="field hidden" id="thumbPathBox">
+              <label class="field-label">Caminho da Imagem ou Vídeo de Thumbnail</label>
+              <input type="text" id="upThumbPath" placeholder="/media/thorzin/Armazenamento 1/thumb2.jpg" />
+            </div>
+
+            <!-- BOTÃO DE SCANNER DO DESTINO ACIMA DO UPLOAD -->
+            <div style="margin-top:14px;">
+              <button class="btn btn-full" id="btnScanRemote" type="button">Escanear Destino (Verificar já upados)</button>
+              <div id="remoteScanResult" class="status-msg"></div>
+            </div>
+
+            <div class="row" style="margin-top:12px;">
+              <button class="btn btn-accent" id="btnStartUpload" style="flex:1;padding:12px;">Iniciar Upload</button>
+              <button class="btn btn-danger" id="btnStopUpload" style="padding:12px 18px;" disabled>Parar</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ ABA 2: ORGANIZAR CANAL ============ -->
+      <section id="tabOrganize" class="tab-pane hidden">
+        <div class="grid-2">
+          <div class="glass-panel">
+            <h2 class="section-title">1. Origem & Novo Canal Organizado</h2>
+
+            <div class="field">
+              <label class="field-label">Canal / Grupo de Origem (já upado)</label>
+              <div class="row">
+                <select id="orgSourceId" style="flex:1"></select>
+                <button class="btn" id="btnOrgLoadModules" type="button">Carregar Subpastas</button>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label class="field-label">Escopo da Organização</label>
+                <select id="orgScopeMode">
+                  <option value="all" selected>Grupo / Canal inteiro</option>
+                  <option value="topic">Apenas um Tópico específico</option>
+                </select>
+              </div>
+              <div class="field hidden" id="orgTopicBox">
+                <label class="field-label">Tópico do Grupo (Fórum)</label>
+                <select id="orgTopicId"></select>
+              </div>
+            </div>
+
+            <div class="vars-hint" style="margin-bottom:14px;">
+              Filtro ativo: somente arquivos <code>.pdf</code> e <code>.mp4</code> serão mantidos no canal organizado (demais formatos são ignorados).
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label class="field-label">Nome do Novo Canal (Replicado + organizado)</label>
+                <input type="text" id="orgNewChannelName" placeholder="Ex: Curso Redação 2026 organizado" />
+              </div>
+              <div class="field">
+                <label class="field-label">Prefixo das # Principais (Subpastas Raiz)</label>
+                <input type="text" id="orgRootTagPrefix" value="MOD" placeholder="MOD, CAP, M" maxlength="8" />
+              </div>
+            </div>
+
+            <h2 class="section-title" style="margin-top:16px;">2. Capa Inicial (1ª Mensagem) & # Principais</h2>
+
+            <div class="grid-2">
+              <div class="field">
+                <label class="field-label">Tipo da Capa Inicial</label>
+                <select id="orgCoverType">
+                  <option value="image">Imagem (.jpg / .png / .webp)</option>
+                  <option value="gif">Animação (.gif)</option>
+                  <option value="video">Vídeo (.mp4 / .mov)</option>
+                  <option value="none">Sem mídia (apenas texto)</option>
+                </select>
+              </div>
+              <div class="field" id="orgCoverPathBox">
+                <label class="field-label">Caminho local da Capa Inicial</label>
+                <input type="text" id="orgCoverPath" placeholder="/caminho/para/capa_curso.gif" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label">Formato das # Principais (Anexadas na Capa)</label>
+              <select id="orgMainHashFormat">
+                <option value="blockquote" selected>Citação (Blockquote)</option>
+                <option value="blockquote-expandable">Citação Expansível (Recolhível)</option>
+                <option value="b">Negrito</option>
+                <option value="i">Itálico</option>
+                <option value="u">Sublinhado</option>
+                <option value="s">Tachado</option>
+                <option value="code">Monoespaçado (Código)</option>
+                <option value="tg-spoiler">Spoiler</option>
+                <option value="none">Texto Normal</option>
+              </select>
+            </div>
+
+            <div class="option-box">
+              <label class="switch-row">
+                <div class="switch-meta">
+                  <strong>Adicionar texto após as # principais da capa</strong>
+                  <span>Exibe mensagem personalizada logo abaixo da lista de # raízes</span>
+                </div>
+                <span class="switch">
+                  <input type="checkbox" id="orgUseCoverText" checked />
+                  <span class="slider"></span>
+                </span>
+              </label>
+              <div id="orgCoverTextBox" style="margin-top:10px;">
+                <textarea id="orgCoverText" data-tg-editor placeholder="Ex: Clique nas hashtags acima para navegar pelos módulos."></textarea>
+              </div>
+            </div>
+
+            <h2 class="section-title" style="margin-top:16px;">3. Ordem das Subpastas no Canal Organizado</h2>
+
+            <div class="field">
+              <label class="field-label">Modo de Ordenação</label>
+              <select id="orgOrderMode">
+                <option value="default">Padrão (ordem natural da hierarquia de pastas)</option>
+                <option value="custom">Personalizada (arraste ou use ↑ / ↓)</option>
+              </select>
+            </div>
+
+            <div id="orgOrderList" style="max-height:260px;overflow-y:auto;margin-bottom:8px;">
+              <div style="font-size:12px;color:var(--text-muted);">
+                Selecione o canal de origem e clique em <strong>Carregar Subpastas</strong>.
+              </div>
+            </div>
+          </div>
+
+          <div class="glass-panel">
+            <h2 class="section-title">4. Sumário de Subpasta & Tag Antes da Aula + PDF</h2>
+
+            <div class="vars-hint">
+              Sumário: <code>{subpasta}</code> <code>{tag_principal}</code> <code>{lista_aulas}</code> <code>{indice}</code> <code>{total_arquivos}</code><br/>
+              Aula/PDF: <code>{tag_aula}</code> <code>{tag_principal}</code> <code>{subpasta}</code> <code>{nome}</code> <code>{indice}</code>
+            </div>
+
+            <div class="field">
+              <label class="field-label">Painel de # de Cada Subpasta (Sumário)</label>
+              <textarea id="orgSubpanelTpl" data-tg-editor>➥ **{subpasta}** ({tag_principal})
+{lista_aulas}</textarea>
+            </div>
+
+            <div class="field">
+              <label class="field-label">Tag Antes da Aula + PDF (preserva a capa original de cada aula)</label>
+              <textarea id="orgLessonTagTpl" data-tg-editor style="min-height:58px;">{tag_aula} — {nome}</textarea>
+            </div>
+
+            <h2 class="section-title" style="margin-top:16px;">5. Capa Final (Encerramento Opcional)</h2>
+
+            <div class="option-box">
+              <label class="switch-row">
+                <div class="switch-meta">
+                  <strong>Adicionar capa final ao terminar a organização</strong>
+                  <span>Envia GIF, vídeo ou imagem (com ou sem texto) no final do canal</span>
+                </div>
+                <span class="switch">
+                  <input type="checkbox" id="orgUseEndCover" />
+                  <span class="slider"></span>
+                </span>
+              </label>
+
+              <div id="orgEndCoverBox" class="hidden" style="margin-top:12px;">
+                <div class="grid-2">
+                  <div class="field">
+                    <label class="field-label">Tipo da Capa Final</label>
+                    <select id="orgEndCoverType">
+                      <option value="image">Imagem</option>
+                      <option value="gif">GIF</option>
+                      <option value="video">Vídeo</option>
+                      <option value="none">Somente texto</option>
+                    </select>
+                  </div>
+                  <div class="field" id="orgEndCoverPathBox">
+                    <label class="field-label">Caminho local da Capa Final</label>
+                    <input type="text" id="orgEndCoverPath" placeholder="/caminho/para/encerramento.png" />
+                  </div>
+                </div>
+
+                <label class="switch-row" style="margin-bottom:8px;">
+                  <span style="font-size:12px;color:var(--text-muted);">Adicionar texto na capa final</span>
+                  <span class="switch">
+                    <input type="checkbox" id="orgUseEndText" checked />
+                    <span class="slider"></span>
+                  </span>
+                </label>
+                <div id="orgEndTextBox">
+                  <textarea id="orgEndText" data-tg-editor placeholder="Ex: Fim do acervo organizado. Bons estudos!"></textarea>
+                </div>
+              </div>
+            </div>
+
+            <div class="row" style="margin:14px 0;">
+              <button class="btn btn-accent" id="btnStartOrganize" style="flex:1;padding:12px;">Organizar em Novo Canal</button>
+              <button class="btn btn-danger" id="btnStopOrganize" style="padding:12px 18px;" disabled>Parar</button>
+            </div>
+
+            <h2 class="section-title">Pré-visualização do Canal Organizado</h2>
+            <div id="orgPreviewBox" class="tg-preview-box"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ ABA 3: PADRÕES & MENSAGENS ============ -->
+      <section id="tabPresets" class="tab-pane hidden">
+        <div class="grid-2">
+          <div class="glass-panel">
+            <div class="row" style="justify-content:space-between;margin-bottom:14px;">
+              <h2 class="section-title" style="border:none;margin:0;padding:0;">Padrões Salvos</h2>
+              <button class="btn btn-accent btn-sm" id="btnNewPreset" type="button">+ Novo Padrão</button>
+            </div>
+
+            <div id="presetsList" style="margin-bottom:18px;"></div>
+
+            <h2 class="section-title">Editor do Padrão (Formatação Telegram Completa)</h2>
+            <input type="hidden" id="prId" />
+
+            <div class="field">
+              <label class="field-label">Nome do Padrão</label>
+              <input type="text" id="prNome" placeholder="Ex: Curso Medicina ENEM" />
+            </div>
+
+            <div class="vars-hint">
+              Variáveis: <code>{tag}</code> <code>{icon}</code> <code>{nome}</code> <code>{arquivo}</code> <code>{pasta}</code>
+              <code>{subpasta}</code> <code>{topico}</code> <code>{indice:02d}</code> <code>{total}</code> <code>{tamanho}</code> <code>{duracao}</code> <code>{resolucao}</code>
+            </div>
+
+            <div class="option-box">
+              <label class="switch-row">
+                <div class="switch-meta">
+                  <strong>Copiar e enviar nome da subpasta antes</strong>
+                  <span>Usado quando o modo de Mini Tabelas está desativado</span>
+                </div>
+                <span class="switch">
+                  <input type="checkbox" id="prEnviarPasta" checked />
+                  <span class="slider"></span>
+                </span>
+              </label>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label class="field-label">Ícone da Subpasta</label>
+                <input type="text" id="prPastaIcon" value="📂" />
+              </div>
+              <div class="field">
+                <label class="field-label">Posição da Figurinha Invisível</label>
+                <select id="prFigPos">
+                  <option value="antes">Antes da subpasta</option>
+                  <option value="depois">Depois da subpasta</option>
+                  <option value="ambos">Antes e depois</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label">Mensagem do Cabeçalho de Subpasta</label>
+              <textarea id="prPastaTpl" data-tg-editor></textarea>
+            </div>
+
+            <div class="option-box">
+              <label class="switch-row">
+                <div class="switch-meta">
+                  <strong>Figurinha invisível do Telegram</strong>
+                  <span>Envia espaçador transparente para separar subpastas visualmente</span>
+                </div>
+                <span class="switch">
+                  <input type="checkbox" id="prUsarFig" checked />
+                  <span class="slider"></span>
+                </span>
+              </label>
+            </div>
+
+            <div class="grid-3">
+              <div class="field">
+                <label class="field-label">Origem</label>
+                <select id="prStickerModo">
+                  <option value="auto">Auto (WebP)</option>
+                  <option value="link">Link Telegram</option>
+                  <option value="arquivo">Arquivo local</option>
+                </select>
+              </div>
+              <div class="field" id="prStickerAlturaBox">
+                <label class="field-label">Altura (px)</label>
+                <input type="number" id="prStickerAltura" min="32" max="512" value="120" />
+              </div>
+              <div class="field hidden" id="prStickerRefBox" style="grid-column:span 2;">
+                <label class="field-label">Link da mensagem ou caminho do arquivo</label>
+                <input type="text" id="prStickerRef" placeholder="https://t.me/canal/123" />
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label class="field-label">Ícone de Vídeo</label>
+                <input type="text" id="prVideoIcon" value="🎬" />
+              </div>
+              <div class="field">
+                <label class="field-label">Ícone de PDF</label>
+                <input type="text" id="prPdfIcon" value="📄" />
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label">Template de Mensagem — Vídeo</label>
+              <textarea id="prVideoTpl" data-tg-editor></textarea>
+            </div>
+
+            <div class="field">
+              <label class="field-label">Template de Mensagem — PDF</label>
+              <textarea id="prPdfTpl" data-tg-editor></textarea>
+            </div>
+
+            <div class="field">
+              <label class="field-label">Ícone de Outros Arquivos</label>
+              <input type="text" id="prOutrosIcon" value="📎" />
+            </div>
+
+            <div class="field">
+              <label class="field-label">Template de Mensagem — Outros Arquivos</label>
+              <textarea id="prOutrosTpl" data-tg-editor style="min-height:58px;">{icon} **{nome}**</textarea>
+            </div>
+
+            <div class="row">
+              <button class="btn btn-accent" id="btnSavePreset" style="flex:1;">Salvar e Ativar Padrão</button>
+              <button class="btn btn-danger" id="btnDelPreset" type="button">Excluir</button>
+            </div>
+          </div>
+
+          <div class="glass-panel">
+            <h2 class="section-title">Pré-visualização no Telegram</h2>
+            <p style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">
+              Simulação da Mini Tabela, aulas com #TAG, formatações escolhidas e Tabela Geral:
+            </p>
+            <div id="tgPreview" class="tg-preview-box"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ ABA 4: BOTS ============ -->
+      <section id="tabBots" class="tab-pane hidden">
+        <div class="grid-2">
+          <div class="glass-panel">
+            <h2 class="section-title">Adicionar / Editar Bot (@BotFather)</h2>
+            <input type="hidden" id="botEditIdx" value="-1" />
+            <div class="field">
+              <label class="field-label">Apelido do Bot</label>
+              <input type="text" id="botNome" placeholder="Ex: BotUploader1" />
+            </div>
+            <div class="field">
+              <label class="field-label">Token do Bot</label>
+              <input type="password" id="botToken" placeholder="123456:ABC-DEF..." />
+            </div>
+            <div class="field">
+              <label class="field-label">Username (opcional)</label>
+              <input type="text" id="botUser" placeholder="@meubot" />
+            </div>
+            <div class="row">
+              <button class="btn btn-accent" id="btnSaveBot" style="flex:1;">Salvar Bot</button>
+              <button class="btn" id="btnCancelBot" type="button">Limpar</button>
+            </div>
+          </div>
+
+          <div class="glass-panel">
+            <h2 class="section-title">Bots Cadastrados</h2>
+            <div id="botsList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ MONITOR EM TEMPO REAL ============ -->
+      <div class="glass-panel" style="margin-top:18px;">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+          <h2 class="section-title" style="border:none;margin:0;padding:0;">Monitor em Tempo Real</h2>
+          <div class="row">
+            <span class="badge" id="statPhase">Aguardando</span>
+            <span class="badge accent" id="statSpeed">0.00 MB/s</span>
+            <span class="badge" id="statCounts">0 / 0</span>
+          </div>
+        </div>
+        <div style="font-family:var(--mono);font-size:12px;color:var(--text-muted);" id="statCurrentFile">Pronto para iniciar</div>
+        <div class="progress-track"><div class="progress-fill" id="progressBar"></div></div>
+        <div class="console-box" id="consoleLog"></div>
+      </div>
+    </main>
+  </div>
+
+  <div id="toastStack" class="toast-stack"></div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const MAX_LOG_NODES = 120;
+    const ECO_TIMEOUT_MS = 60000;
+    const PROFILE_DEFAULT_CONNS = { seguro: 2, equilibrado: 4, turbo: 6 };
+
+    let authToken = sessionStorage.getItem("tg_x_token") || "";
+    let presetsCache = [];
+    let activePresetId = "";
+    let botsCache = [];
+    let ws = null;
+    let accountAuthorized = false;
+    let wasRunning = false;
+    let lastRemoteScan = null;
+    let lastScannedGroups = [];
+
+    let ecoMode = false;
+    let ecoLockedManual = false;
+    let ecoCountdown = 60;
+    let lastActivityTs = Date.now();
+
+    function escHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function notify(msg, type = "ok") {
+      const stack = $("toastStack");
+      while (stack.childElementCount >= 3) stack.removeChild(stack.firstElementChild);
+      const el = document.createElement("div");
+      el.className = "toast" + (type === "error" ? " error" : "");
+      el.textContent = msg;
+      stack.appendChild(el);
+      setTimeout(() => el.remove(), 3200);
+    }
+
+    // ======================== EDITOR DE FORMATAÇÃO NATIVA DO TELEGRAM ========================
+
+    const TG_FORMATS = [
+      { label: "B", title: "Negrito", open: "<b>", close: "</b>" },
+      { label: "I", title: "Itálico", open: "<i>", close: "</i>" },
+      { label: "U", title: "Sublinhado", open: "<u>", close: "</u>" },
+      { label: "S", title: "Tachado", open: "<s>", close: "</s>" },
+      { label: "</>", title: "Monoespaçado (Código)", open: "<code>", close: "</code>" },
+      { label: "Spoiler", title: "Texto Oculto (Spoiler)", open: "<tg-spoiler>", close: "</tg-spoiler>" },
+      { label: "❝", title: "Citação (Blockquote)", open: "<blockquote>", close: "</blockquote>" },
+      { label: "❝▾", title: "Citação Expansível", open: "<blockquote expandable>", close: "</blockquote>" },
+      { label: "🔗", title: "Link clicável", isLink: true },
+    ];
+
+    const blockFormatMap = {};
+
+    function initTelegramEditors() {
+      document.querySelectorAll("textarea[data-tg-editor]").forEach((ta) => {
+        if (ta.dataset.tgMounted) return;
+        ta.dataset.tgMounted = "1";
+
+        const bar = document.createElement("div");
+        bar.className = "tg-toolbar";
+
+        const btnGroup = document.createElement("div");
+        btnGroup.className = "tg-toolbar-btns";
+
+        TG_FORMATS.forEach((fmt) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "tg-fmt-btn";
+          b.textContent = fmt.label;
+          b.title = fmt.title;
+          b.onclick = () => applyInlineFormat(ta, fmt);
+          btnGroup.appendChild(b);
+        });
+
+        const blockSel = document.createElement("select");
+        blockSel.className = "tg-block-select";
+        blockSel.id = ta.id + "_blockfmt";
+        blockSel.title = "Formato aplicado ao bloco inteiro no envio";
+        blockSel.innerHTML = `
+          <option value="none">Bloco: Normal</option>
+          <option value="b">Bloco: Negrito</option>
+          <option value="i">Bloco: Itálico</option>
+          <option value="u">Bloco: Sublinhado</option>
+          <option value="s">Bloco: Tachado</option>
+          <option value="code">Bloco: Código</option>
+          <option value="tg-spoiler">Bloco: Spoiler</option>
+          <option value="blockquote">Bloco: Citação</option>
+          <option value="blockquote-expandable">Bloco: Citação Expansível</option>
+        `;
+        blockSel.onchange = () => {
+          blockFormatMap[ta.id] = blockSel.value;
+          ta.dispatchEvent(new Event("input"));
+        };
+
+        bar.appendChild(btnGroup);
+        bar.appendChild(blockSel);
+        ta.parentNode.insertBefore(bar, ta);
+      });
+    }
+
+    function setBlockFormatValue(taId, value) {
+      const v = value || "none";
+      blockFormatMap[taId] = v;
+      const sel = $(taId + "_blockfmt");
+      if (sel) sel.value = v;
+    }
+
+    function applyInlineFormat(ta, fmt) {
+      const start = ta.selectionStart;
+      const end = ta.selectionEnd;
+      const val = ta.value;
+      const selected = val.slice(start, end) || "texto";
+
+      let wrapped = "";
+      if (fmt.isLink) {
+        const url = prompt("URL do link:", "https://");
+        if (!url) return;
+        wrapped = `<a href="${url}">${selected}</a>`;
+      } else {
+        wrapped = `${fmt.open}${selected}${fmt.close}`;
+      }
+
+      ta.value = val.slice(0, start) + wrapped + val.slice(end);
+      ta.focus();
+      ta.selectionStart = start;
+      ta.selectionEnd = start + wrapped.length;
+      ta.dispatchEvent(new Event("input"));
+    }
+
+    function wrapWithBlockFormat(text, fmt) {
+      if (!text || !fmt || fmt === "none") return text;
+      if (fmt === "blockquote-expandable") return `<blockquote expandable>${text}</blockquote>`;
+      return `<${fmt}>${text}</${fmt}>`;
+    }
+
+    function renderTgHtmlPreview(rawText, blockFmt = "none") {
+      let s = wrapWithBlockFormat(rawText || "", blockFmt);
+      s = s
+        .replace(/<tg-spoiler>([\s\S]*?)<\/tg-spoiler>/gi, '<span class="tg-spoiler-prev" title="Passe o mouse para revelar">$1</span>')
+        .replace(/<blockquote\s+expandable>([\s\S]*?)<\/blockquote>/gi, '<details class="tg-quote-exp" open><summary>Citação expansível</summary>$1</details>')
+        .replace(/<blockquote>([\s\S]*?)<\/blockquote>/gi, '<div class="tg-quote">$1</div>')
+        .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+      return s;
+    }
+
+    // ======================== MODO ECO 60s ========================
+
+    function setEcoMode(active, manual = false) {
+      ecoMode = active;
+      ecoLockedManual = manual && active;
+      document.documentElement.setAttribute("data-eco", active ? "true" : "false");
+      if (!active) {
+        lastActivityTs = Date.now();
+        ecoCountdown = 60;
+      } else {
+        $("sceneSvg").style.transform = "";
+      }
+      updateEcoUI();
+    }
+
+    function updateEcoUI() {
+      const text = ecoMode ? "Eco Ativo" : `Eco em ${ecoCountdown}s`;
+      document.querySelectorAll(".eco-pill").forEach((btn) => btn.classList.toggle("eco-on", ecoMode));
+      document.querySelectorAll(".eco-label").forEach((el) => (el.textContent = text));
+    }
+
+    function toggleEcoManual() {
+      setEcoMode(!ecoMode, !ecoMode);
+      notify(ecoMode ? "Modo Eco ativado (baixo consumo de RAM/GPU)" : "Efeitos dinâmicos restaurados (Eco em 60s)");
+    }
+
+    $("gateEcoToggle").onclick = toggleEcoManual;
+    $("topEcoToggle").onclick = toggleEcoManual;
+
+    function onUserIntent() {
+      if (ecoLockedManual) return;
+      lastActivityTs = Date.now();
+      if (ecoMode) setEcoMode(false, false);
+    }
+
+    ["pointerdown", "keydown"].forEach((ev) =>
+      window.addEventListener(ev, onUserIntent, { passive: true })
+    );
+
+    setInterval(() => {
+      if (document.hidden || ecoMode) return;
+      const elapsed = Date.now() - lastActivityTs;
+      const remaining = Math.max(0, Math.ceil((ECO_TIMEOUT_MS - elapsed) / 1000));
+      if (remaining !== ecoCountdown) {
+        ecoCountdown = remaining;
+        updateEcoUI();
+      }
+      if (elapsed >= ECO_TIMEOUT_MS) setEcoMode(true, false);
+    }, 1000);
+
+    // ======================== TEMA ========================
+
+    function applyTheme(theme) {
+      document.documentElement.setAttribute("data-theme", theme);
+      localStorage.setItem("tg_uploader_theme", theme);
+      const label = theme === "dark" ? "Preto • Sakura" : "Branco • Azul";
+      document.querySelectorAll(".theme-label").forEach((el) => (el.textContent = label));
+    }
+
+    function toggleTheme() {
+      const cur = document.documentElement.getAttribute("data-theme") || "dark";
+      applyTheme(cur === "dark" ? "light" : "dark");
+    }
+
+    applyTheme(localStorage.getItem("tg_uploader_theme") || "dark");
+    $("gateThemeToggle").onclick = toggleTheme;
+    $("topThemeToggle").onclick = toggleTheme;
+
+    let parallaxPending = false;
+    let mouseX = 0;
+    let mouseY = 0;
+    document.addEventListener(
+      "mousemove",
+      (e) => {
+        if (ecoMode || document.hidden || parallaxPending) return;
+        mouseX = e.clientX;
+        mouseY = e.clientY;
+        parallaxPending = true;
+        requestAnimationFrame(() => {
+          parallaxPending = false;
+          if (ecoMode) return;
+          const rx = (mouseX / window.innerWidth - 0.5) * -10;
+          const ry = (mouseY / window.innerHeight - 0.5) * -7;
+          $("sceneSvg").style.transform = `translate3d(${rx.toFixed(1)}px, ${ry.toFixed(1)}px, 0) scale(1.02)`;
+        });
+      },
+      { passive: true }
+    );
+
+    // ======================== FOLHAS (CANVAS LEVE) ========================
+
+    (function initLeafAnimation() {
+      const canvas = $("leafCanvas");
+      const ctx = canvas.getContext("2d", { alpha: true });
+      let w = 0, h = 0, resizeTimer = null;
+
+      function resize() {
+        w = canvas.width = window.innerWidth;
+        h = canvas.height = window.innerHeight;
+      }
+      resize();
+      window.addEventListener("resize", () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(resize, 180);
+      }, { passive: true });
+
+      const MAX_LEAVES = 14;
+      const ECO_LEAVES = 4;
+      const leaves = Array.from({ length: MAX_LEAVES }, () => ({
+        x: Math.random() * w,
+        y: Math.random() * h,
+        size: 6.5 + Math.random() * 6.5,
+        speedY: 0.7 + Math.random() * 0.9,
+        speedX: 0.35 + Math.random() * 0.65,
+        swayAmp: 0.45 + Math.random() * 0.75,
+        swayPhase: Math.random() * Math.PI * 2,
+        rot: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * 0.035,
+        shade: Math.floor(Math.random() * 3),
+        alpha: 0.44 + Math.random() * 0.32,
+      }));
+
+      const darkPalette = ["#f9bed4", "#f497b6", "#e06d97"];
+      const lightPalette = ["#4ea867", "#2e7d47", "#74c788"];
+
+      let rafId = null;
+      let lastFrameTime = 0;
+
+      function drawFrame(now) {
+        if (document.hidden) { rafId = null; return; }
+        rafId = requestAnimationFrame(drawFrame);
+
+        const minInterval = ecoMode ? 100 : 33;
+        const dtMs = now - lastFrameTime;
+        if (dtMs < minInterval) return;
+        lastFrameTime = now;
+
+        const dtScale = Math.min(3.0, dtMs / 33);
+        ctx.clearRect(0, 0, w, h);
+
+        const isDark = (document.documentElement.getAttribute("data-theme") || "dark") === "dark";
+        const palette = isDark ? darkPalette : lightPalette;
+        const activeCount = ecoMode ? ECO_LEAVES : MAX_LEAVES;
+
+        for (let i = 0; i < activeCount; i++) {
+          const lf = leaves[i];
+          lf.swayPhase += 0.02 * dtScale;
+          lf.y += lf.speedY * dtScale;
+          lf.x += (lf.speedX + Math.sin(lf.swayPhase) * lf.swayAmp) * dtScale;
+          lf.rot += lf.rotSpeed * dtScale;
+
+          if (lf.y > h + 25 || lf.x > w + 35) {
+            lf.x = Math.random() * w * 0.85 - 30;
+            lf.y = -20;
+            continue;
+          }
+
+          const s = lf.size;
+          ctx.save();
+          ctx.translate(lf.x, lf.y);
+          ctx.rotate(lf.rot);
+          ctx.globalAlpha = ecoMode ? lf.alpha * 0.65 : lf.alpha;
+          ctx.fillStyle = palette[lf.shade];
+          ctx.beginPath();
+          if (isDark) {
+            ctx.moveTo(0, -s);
+            ctx.bezierCurveTo(s * 0.9, -s * 0.6, s * 0.8, s * 0.65, 0, s);
+            ctx.bezierCurveTo(-s * 0.8, s * 0.65, -s * 0.9, -s * 0.6, 0, -s);
+          } else {
+            ctx.moveTo(0, -s * 1.1);
+            ctx.quadraticCurveTo(s * 0.85, -s * 0.1, 0, s * 1.05);
+            ctx.quadraticCurveTo(-s * 0.85, -s * 0.1, 0, -s * 1.1);
+          }
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+          if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+        } else if (!rafId) {
+          lastFrameTime = performance.now();
+          rafId = requestAnimationFrame(drawFrame);
+        }
+      });
+
+      rafId = requestAnimationFrame(drawFrame);
+    })();
+
+    // ======================== API & AUTENTICAÇÃO ========================
+
+    async function api(url, opts = {}) {
+      opts.headers = Object.assign(
+        { "Content-Type": "application/json", "X-Auth-Token": authToken },
+        opts.headers || {}
+      );
+      const res = await fetch(url, opts);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Erro na requisição");
+      return data;
+    }
+
+    function updateGatePills() {
+      const sym = $("gateSymbol").value.trim().toLowerCase();
+      const symOk = ["x", "✕", "×", "✖"].includes(sym);
+      $("pillSymbol").classList.toggle("ok", symOk);
+      $("xSealBtn").classList.toggle("active", symOk);
+      $("pillAccount").classList.toggle("ok", accountAuthorized);
+    }
+
+    $("xSealBtn").onclick = () => { $("gateSymbol").value = "✕"; updateGatePills(); };
+    $("gateSymbol").addEventListener("input", updateGatePills);
+
+    async function checkAuthStatus() {
+      const st = await api("/api/auth/status");
+      accountAuthorized = st.authorized;
+      if (st.api_id) $("regApiId").value = st.api_id;
+      if (st.session_name) $("regSession").value = st.session_name;
+      $("chkGhostMode").checked = st.ghost_mode;
+      $("upUseProgressDb").checked = st.use_progress_db !== false;
+      $("upEnableTables").checked = st.enable_tables !== false;
+      $("upTagStyle").value = st.tag_style || "letras000";
+      $("upTagPrefix").value = st.tag_prefix || "AA";
+      $("upPinGeneralTable").checked = st.pin_general_table !== false;
+      $("upTagBlockquote").checked = st.tag_blockquote !== false;
+      $("tablesOptionsBox").classList.toggle("hidden", !$("upEnableTables").checked);
+      $("badgeEncoder").textContent = "Encoder: " + st.encoder;
+
+      if (st.authorized && st.account) {
+        $("existingAccountBox").classList.remove("hidden");
+        $("registerAccountBox").classList.add("hidden");
+        $("gateAccName").textContent = `${st.account.nome} (${st.account.username})`;
+        $("gateAccMeta").textContent = st.account.is_premium
+          ? "Telegram Premium • Limite 4 GB"
+          : "Conta Padrão • Limite 2 GB";
+
+        $("topAccountInfo").textContent = `${st.account.nome} (${st.account.username})`;
+        $("badgePremium").textContent = st.account.is_premium ? "★ Premium 4 GB" : "Padrão 2 GB";
+        $("badgePremium").classList.toggle("accent", st.account.is_premium);
+      } else {
+        $("existingAccountBox").classList.add("hidden");
+        $("registerAccountBox").classList.remove("hidden");
+      }
+
+      updateGatePills();
+
+      if (st.unlocked && st.authorized) enterDashboard();
+      else {
+        $("gateView").classList.remove("hidden");
+        $("appView").classList.add("hidden");
+      }
+    }
+
+    $("btnSwitchAccount").onclick = () => {
+      $("existingAccountBox").classList.add("hidden");
+      $("registerAccountBox").classList.remove("hidden");
+    };
+
+    $("btnSendCode").onclick = async () => {
+      $("gateMsg").textContent = "Enviando código pelo Telegram...";
+      try {
+        const r = await api("/api/auth/send_code", {
+          method: "POST",
+          body: JSON.stringify({
+            api_id: $("regApiId").value,
+            api_hash: $("regApiHash").value,
+            session_name: $("regSession").value,
+            phone: $("regPhone").value,
+          }),
+        });
+        if (r.already_authorized) {
+          $("gateMsg").textContent = "Sessão já autenticada!";
+          await checkAuthStatus();
+        } else {
+          $("stepCode").classList.remove("hidden");
+          $("gateMsg").textContent = "Código enviado! Confira seu app do Telegram.";
+        }
+      } catch (e) { $("gateMsg").textContent = "Erro: " + e.message; }
+    };
+
+    $("btnVerifyCode").onclick = async () => {
+      $("gateMsg").textContent = "Validando código...";
+      try {
+        const r = await api("/api/auth/verify_code", {
+          method: "POST",
+          body: JSON.stringify({ code: $("regCode").value }),
+        });
+        if (r.need_password) {
+          $("stepPassword").classList.remove("hidden");
+          $("gateMsg").textContent = "Digite sua senha 2FA do Telegram.";
+        } else {
+          $("gateMsg").textContent = "Conta registrada com sucesso!";
+          await checkAuthStatus();
+        }
+      } catch (e) { $("gateMsg").textContent = "Erro: " + e.message; }
+    };
+
+    $("btnVerifyPwd").onclick = async () => {
+      $("gateMsg").textContent = "Validando 2FA...";
+      try {
+        await api("/api/auth/verify_password", {
+          method: "POST",
+          body: JSON.stringify({ password: $("regPassword").value }),
+        });
+        $("gateMsg").textContent = "Conta autenticada!";
+        await checkAuthStatus();
+      } catch (e) { $("gateMsg").textContent = "Erro: " + e.message; }
+    };
+
+    $("btnUnlock").onclick = async () => {
+      $("gateMsg").textContent = "";
+      try {
+        const r = await api("/api/auth/unlock", {
+          method: "POST",
+          body: JSON.stringify({ symbol: $("gateSymbol").value }),
+        });
+        authToken = r.token;
+        sessionStorage.setItem("tg_x_token", authToken);
+        await checkAuthStatus();
+      } catch (e) { $("gateMsg").textContent = e.message; }
+    };
+
+    $("btnLock").onclick = async () => {
+      await api("/api/auth/logout", { method: "POST" }).catch(() => {});
+      authToken = "";
+      sessionStorage.removeItem("tg_x_token");
+      if (ws) ws.close();
+      $("gateSymbol").value = "";
+      $("appView").classList.add("hidden");
+      $("gateView").classList.remove("hidden");
+      updateGatePills();
+    };
+
+    async function enterDashboard() {
+      $("gateView").classList.add("hidden");
+      $("appView").classList.remove("hidden");
+      connectWS();
+      await Promise.all([loadPresets(), loadBots(), loadDialogs(), loadDbStats()]);
+    }
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab-pane").forEach((p) => p.classList.add("hidden"));
+        btn.classList.add("active");
+        $(btn.dataset.tab).classList.remove("hidden");
+        if (btn.dataset.tab === "tabPresets") renderPreview();
+        if (btn.dataset.tab === "tabOrganize") renderOrgPreview();
+      };
+    });
+
+    $("chkGhostMode").onchange = async () => {
+      await api("/api/account/ghost", {
+        method: "POST",
+        body: JSON.stringify({ ghost_mode: $("chkGhostMode").checked }),
+      });
+      notify($("chkGhostMode").checked ? "Modo Fantasma ativado" : "Modo Fantasma desativado");
+    };
+
+    $("upEnableTables").onchange = () => {
+      $("tablesOptionsBox").classList.toggle("hidden", !$("upEnableTables").checked);
+      renderPreview();
+    };
+    ["upTagStyle", "upTagPrefix", "upTagBlockquote"].forEach((id) =>
+      $(id).addEventListener("input", renderPreview)
+    );
+
+    async function loadDbStats() {
+      try {
+        const st = await api("/api/progress/stats");
+        $("dbBadgeCount").textContent = `${st.uploads} envios • ${st.topics} tópicos salvos`;
+      } catch {}
+    }
+
+    $("upUseProgressDb").onchange = () => {
+      const on = $("upUseProgressDb").checked;
+      $("dbStatsText").textContent = on
+        ? "Pula arquivos já enviados e salva retomada automática"
+        : "Desativado: ignora histórico e reenvia todos os arquivos do zero";
+    };
+
+    $("btnClearDb").onclick = async () => {
+      if (!confirm("Deseja realmente limpar todo o histórico salvo em progresso.db?")) return;
+      try {
+        await api("/api/progress/clear", { method: "POST" });
+        await loadDbStats();
+        notify("Banco de dados de progresso limpo!");
+      } catch (e) { notify(e.message, "error"); }
+    };
+
+    $("upSpeedProfile").onchange = () => {
+      const def = PROFILE_DEFAULT_CONNS[$("upSpeedProfile").value];
+      if (def) $("upParallelConns").value = def;
+    };
+
+    $("upPresetSelect").onchange = async () => {
+      const pid = $("upPresetSelect").value;
+      activePresetId = pid;
+      await api("/api/presets/select", { method: "POST", body: JSON.stringify({ id: pid }) }).catch(() => {});
+      renderPresetsUI();
+    };
+
+    function updateDestBoxes() {
+      const m = $("upDestMode").value;
+      $("destExistingBox").classList.toggle("hidden", m !== "existing");
+      $("destCreateBox").classList.toggle("hidden", m === "existing");
+      const showLayout = m === "create_forum" || (m === "existing" && $("upConvertExistingForum").checked);
+      $("forumLayoutBox").classList.toggle("hidden", !showLayout);
+    }
+
+    $("upDestMode").onchange = () => {
+      updateDestBoxes();
+      limparScanRemoto();
+    };
+    $("upConvertExistingForum").onchange = updateDestBoxes;
+    updateDestBoxes();
+
+    $("upThumbMode").onchange = () => {
+      const m = $("upThumbMode").value;
+      $("thumbSecBox").classList.toggle("hidden", !(m === "video_auto" || m === "video_fixo"));
+      $("thumbPathBox").classList.toggle("hidden", !(m === "imagem" || m === "video_fixo"));
+    };
+
+    $("prStickerModo").onchange = () => {
+      const m = $("prStickerModo").value;
+      $("prStickerAlturaBox").classList.toggle("hidden", m !== "auto");
+      $("prStickerRefBox").classList.toggle("hidden", m === "auto");
+      renderPreview();
+    };
+
+    // ======================== ABA ORGANIZAR CANAL ========================
+
+    let orgModules = [
+      { key: "m1", title: "1. Material didático", count: 8, sampleLessons: ["Apostila 01", "Caderno de Questões"] },
+      { key: "m2", title: "2. Linguagens e Redação", count: 12, sampleLessons: ["Competência 1", "Projeto de Texto"] },
+      { key: "m3", title: "3. Simulados", count: 5, sampleLessons: ["Simulado 01", "Gabarito Comentado"] },
+    ];
+    let orgIsForum = false;
+
+    function syncOrgSourceSelect(dialogs) {
+      const sel = $("orgSourceId");
+      if (!sel) return;
+      const prev = sel.value;
+      sel.innerHTML = "";
+      (dialogs || []).forEach((d) => {
+        const opt = document.createElement("option");
+        opt.value = d.id;
+        opt.dataset.name = d.name;
+        opt.textContent = `[${d.type}] ${d.name}`;
+        if (String(d.id) === prev) opt.selected = true;
+        sel.appendChild(opt);
+      });
+      atualizarNomeReplicado();
+      loadOrgTopics();
+    }
+
+    async function loadOrgTopics() {
+      const srcId = $("orgSourceId").value;
+      if (!srcId) return;
+      try {
+        const res = await api(`/api/organize/topics?source_id=${encodeURIComponent(srcId)}`);
+        orgIsForum = !!res.is_forum;
+        const selTopic = $("orgTopicId");
+        selTopic.innerHTML = "";
+
+        const optTopicMode = $("orgScopeMode").querySelector('option[value="topic"]');
+        if (orgIsForum && (res.topics || []).length > 0) {
+          optTopicMode.disabled = false;
+          res.topics.forEach((t) => {
+            const o = document.createElement("option");
+            o.value = t.id;
+            o.dataset.title = t.title;
+            o.textContent = `${t.title} (ID ${t.id})`;
+            selTopic.appendChild(o);
+          });
+        } else {
+          optTopicMode.disabled = true;
+          $("orgScopeMode").value = "all";
+        }
+        $("orgTopicBox").classList.toggle("hidden", $("orgScopeMode").value !== "topic");
+        atualizarNomeReplicado();
+      } catch (e) {
+        appendLog("Aviso ao carregar tópicos: " + e.message, "warn");
+      }
+    }
+
+    function atualizarNomeReplicado() {
+      const opt = $("orgSourceId").selectedOptions[0];
+      if (!opt || !opt.dataset.name) return;
+      if ($("orgScopeMode").value === "topic" && $("orgTopicId").selectedOptions[0]) {
+        const tName = $("orgTopicId").selectedOptions[0].dataset.title || "";
+        $("orgNewChannelName").value = `${opt.dataset.name} - ${tName} organizado`;
+      } else {
+        $("orgNewChannelName").value = `${opt.dataset.name} organizado`;
+      }
+      renderOrgPreview();
+    }
+
+    $("orgSourceId").onchange = () => {
+      atualizarNomeReplicado();
+      loadOrgTopics();
+    };
+
+    $("orgScopeMode").onchange = () => {
+      $("orgTopicBox").classList.toggle("hidden", $("orgScopeMode").value !== "topic");
+      atualizarNomeReplicado();
+    };
+
+    $("orgTopicId").onchange = atualizarNomeReplicado;
+
+    $("orgCoverType").onchange = () => {
+      $("orgCoverPathBox").classList.toggle("hidden", $("orgCoverType").value === "none");
+      renderOrgPreview();
+    };
+
+    $("orgUseCoverText").onchange = () => {
+      $("orgCoverTextBox").classList.toggle("hidden", !$("orgUseCoverText").checked);
+      renderOrgPreview();
+    };
+
+    $("orgUseEndCover").onchange = () => {
+      $("orgEndCoverBox").classList.toggle("hidden", !$("orgUseEndCover").checked);
+      renderOrgPreview();
+    };
+
+    $("orgEndCoverType").onchange = () => {
+      $("orgEndCoverPathBox").classList.toggle("hidden", $("orgEndCoverType").value === "none");
+      renderOrgPreview();
+    };
+
+    $("orgUseEndText").onchange = () => {
+      $("orgEndTextBox").classList.toggle("hidden", !$("orgUseEndText").checked);
+      renderOrgPreview();
+    };
+
+    $("orgOrderMode").onchange = renderOrderList;
+
+    function renderOrderList() {
+      const box = $("orgOrderList");
+      const isCustom = $("orgOrderMode").value === "custom";
+      box.innerHTML = "";
+
+      if (!orgModules.length) {
+        box.innerHTML = `<div style="font-size:12px;color:var(--text-muted);">Nenhuma subpasta carregada.</div>`;
+        return;
+      }
+
+      orgModules.forEach((mod, idx) => {
+        const el = document.createElement("div");
+        el.className = "order-item";
+        el.draggable = isCustom;
+        el.dataset.idx = idx;
+
+        const pref = ($("orgRootTagPrefix").value || "MOD").toUpperCase().replace(/[^A-Z0-9_]/g, "");
+        const tag = `#${pref}${String(idx + 1).padStart(2, "0")}`;
+
+        el.innerHTML = `
+          <div class="row" style="gap:8px;">
+            <span class="order-idx">${String(idx + 1).padStart(2, "0")}.</span>
+            <div>
+              <strong>${escHtml(mod.title)}</strong>
+              <div style="font-size:11px;color:var(--text-muted)">${escHtml(tag)} • ${mod.count} arquivo(s)</div>
+            </div>
+          </div>
+          ${
+            isCustom
+              ? `<div class="row" style="gap:4px;">
+                   <button class="btn btn-sm" type="button" data-up="${idx}">↑</button>
+                   <button class="btn btn-sm" type="button" data-down="${idx}">↓</button>
+                 </div>`
+              : `<span class="badge">Padrão</span>`
+          }
+        `;
+
+        if (isCustom) {
+          el.querySelector("[data-up]").onclick = () => moveModule(idx, -1);
+          el.querySelector("[data-down]").onclick = () => moveModule(idx, 1);
+
+          el.addEventListener("dragstart", () => el.classList.add("dragging"));
+          el.addEventListener("dragend", () => el.classList.remove("dragging"));
+          el.addEventListener("dragover", (e) => e.preventDefault());
+          el.addEventListener("drop", (e) => {
+            e.preventDefault();
+            const from = Number(document.querySelector(".order-item.dragging")?.dataset.idx);
+            if (!Number.isNaN(from) && from !== idx) {
+              const [moved] = orgModules.splice(from, 1);
+              orgModules.splice(idx, 0, moved);
+              renderOrderList();
+              renderOrgPreview();
+            }
+          });
+        }
+        box.appendChild(el);
+      });
+    }
+
+    function moveModule(idx, delta) {
+      const dest = idx + delta;
+      if (dest < 0 || dest >= orgModules.length) return;
+      [orgModules[idx], orgModules[dest]] = [orgModules[dest], orgModules[idx]];
+      renderOrderList();
+      renderOrgPreview();
+    }
+
+    function renderOrgPreview() {
+      const pref = ($("orgRootTagPrefix").value || "MOD").toUpperCase().replace(/[^A-Z0-9_]/g, "");
+      const mainLines = orgModules
+        .map((m, i) => `<span class="tg-tag">#${pref}${String(i + 1).padStart(2, "0")}</span> — ${escHtml(m.title)}`)
+        .join("\n");
+
+      const mainHashesHtml = renderTgHtmlPreview(mainLines, $("orgMainHashFormat").value);
+      const coverChip = $("orgCoverType").value === "none"
+        ? "MENSAGEM INICIAL"
+        : `CAPA INICIAL (${$("orgCoverType").value.toUpperCase()})`;
+
+      let coverCaption = mainHashesHtml;
+      if ($("orgUseCoverText").checked && $("orgCoverText").value.trim()) {
+        coverCaption += "\n\n" + renderTgHtmlPreview($("orgCoverText").value, blockFormatMap["orgCoverText"]);
+      }
+
+      let html = `
+        <div class="tg-bubble">
+          <div class="media-chip">${coverChip} • ${escHtml($("orgNewChannelName").value || "Canal organizado")}</div>
+          <div>${coverCaption}</div>
+        </div>
+      `;
+
+      if (orgModules.length > 0) {
+        const first = orgModules[0];
+        const t1 = sampleTag(0);
+        const listaAulas = (first.sampleLessons || ["Aula 01", "PDF 01"])
+          .map((n, j) => `${sampleTag(j)} - ${escHtml(n)}`)
+          .join("\n");
+        const subTxt = ($("orgSubpanelTpl").value || "")
+          .replace(/\{subpasta\}/g, escHtml(first.title))
+          .replace(/\{pasta\}/g, escHtml(first.title))
+          .replace(/\{tag_principal\}/g, `#${pref}01`)
+          .replace(/\{lista_aulas\}/g, listaAulas)
+          .replace(/\{indice\}/g, "1")
+          .replace(/\{total_arquivos\}/g, String(first.count || 2));
+
+        html += `
+          <div class="tg-bubble">
+            <div class="media-chip">SUMÁRIO DA SUBPASTA 01</div>
+            <div>${renderTgHtmlPreview(subTxt, blockFormatMap["orgSubpanelTpl"])}</div>
+          </div>
+        `;
+
+        const lessonTxt = ($("orgLessonTagTpl").value || "")
+          .replace(/\{tag_aula\}/g, t1)
+          .replace(/\{tag\}/g, t1)
+          .replace(/\{tag_principal\}/g, `#${pref}01`)
+          .replace(/\{subpasta\}/g, escHtml(first.title))
+          .replace(/\{nome\}/g, escHtml((first.sampleLessons && first.sampleLessons[0]) || "Aula 01"))
+          .replace(/\{indice\}/g, "1");
+
+        html += `
+          <div class="tg-bubble">
+            <div class="media-chip">ANTES DA AULA + PDF (CAPA ORIGINAL DA AULA INTACTA)</div>
+            <div>${renderTgHtmlPreview(lessonTxt, blockFormatMap["orgLessonTagTpl"])}</div>
+          </div>
+        `;
+      }
+
+      if ($("orgUseEndCover").checked) {
+        const endChip = $("orgEndCoverType").value === "none"
+          ? "ENCERRAMENTO (TEXTO)"
+          : `CAPA FINAL (${$("orgEndCoverType").value.toUpperCase()})`;
+        const endTxt = $("orgUseEndText").checked
+          ? renderTgHtmlPreview($("orgEndText").value, blockFormatMap["orgEndText"])
+          : "<em style='color:var(--text-dim)'>Sem texto adicional</em>";
+        html += `
+          <div class="tg-bubble">
+            <div class="media-chip">${endChip}</div>
+            <div>${endTxt}</div>
+          </div>
+        `;
+      }
+
+      $("orgPreviewBox").innerHTML = html;
+    }
+
+    $("btnOrgLoadModules").onclick = async () => {
+      try {
+        const src = encodeURIComponent($("orgSourceId").value);
+        const topicParam =
+          $("orgScopeMode").value === "topic" && $("orgTopicId").value
+            ? `&topic_id=${encodeURIComponent($("orgTopicId").value)}`
+            : "";
+        const res = await api(`/api/organize/modules?source_id=${src}${topicParam}`);
+        orgModules = res.modules || [];
+        renderOrderList();
+        renderOrgPreview();
+        const extra = res.ignored_non_pdf_mp4
+          ? ` (${res.ignored_non_pdf_mp4} fora de .pdf/.mp4 ignorados)`
+          : "";
+        notify(`${orgModules.length} subpasta(s) carregada(s)${extra}!`);
+      } catch (e) {
+        notify(e.message, "error");
+      }
+    };
+
+    $("btnStartOrganize").onclick = async () => {
+      try {
+        const payload = {
+          source_id: Number($("orgSourceId").value),
+          scope_mode: $("orgScopeMode").value,
+          topic_id: $("orgScopeMode").value === "topic" ? Number($("orgTopicId").value) : null,
+          new_channel_name: $("orgNewChannelName").value.trim(),
+          root_tag_prefix: $("orgRootTagPrefix").value.trim(),
+          cover: {
+            type: $("orgCoverType").value,
+            path: $("orgCoverPath").value.trim(),
+            main_hash_format: $("orgMainHashFormat").value,
+            use_text: $("orgUseCoverText").checked,
+            text: $("orgCoverText").value,
+            text_block_format: blockFormatMap["orgCoverText"] || "none",
+          },
+          order_mode: $("orgOrderMode").value,
+          ordered_module_keys: orgModules.map((m) => m.key),
+          subpanel: {
+            template: $("orgSubpanelTpl").value,
+            block_format: blockFormatMap["orgSubpanelTpl"] || "none",
+          },
+          lesson_tag: {
+            template: $("orgLessonTagTpl").value,
+            block_format: blockFormatMap["orgLessonTagTpl"] || "none",
+          },
+          end_cover: {
+            enabled: $("orgUseEndCover").checked,
+            type: $("orgEndCoverType").value,
+            path: $("orgEndCoverPath").value.trim(),
+            use_text: $("orgUseEndText").checked,
+            text: $("orgEndText").value,
+            text_block_format: blockFormatMap["orgEndText"] || "none",
+          },
+        };
+        $("btnStartOrganize").disabled = true;
+        await api("/api/organize/start", { method: "POST", body: JSON.stringify(payload) });
+        notify("Organização (.pdf/.mp4) iniciada! Acompanhe no Monitor abaixo.");
+      } catch (e) {
+        $("btnStartOrganize").disabled = false;
+        notify(e.message, "error");
+        appendLog("Erro ao iniciar organização: " + e.message, "error");
+      }
+    };
+
+    [
+      "orgNewChannelName", "orgRootTagPrefix", "orgCoverText", "orgMainHashFormat",
+      "orgSubpanelTpl", "orgLessonTagTpl", "orgEndText",
+    ].forEach((id) =>
+      $(id).addEventListener("input", () => {
+        if (id === "orgRootTagPrefix") renderOrderList();
+        renderOrgPreview();
+      })
+    );
+
+    // ======================== PRESETS & PREVIEW ========================
+
+    function sampleTag(idx) {
+      const style = $("upTagStyle").value;
+      const pref = ($("upTagPrefix").value || "AA").trim().toUpperCase();
+      if (style === "prefixo_num") {
+        const clean = pref.replace(/[^A-Z0-9_]/g, "") || "A";
+        return `#${clean}${String(idx + 1).padStart(3, "0")}`;
+      }
+      if (style === "modulo_aula") {
+        const clean = pref.replace(/[^A-Z]/g, "").slice(0, 3) || "M";
+        return `#${clean}01A${String(idx + 1).padStart(2, "0")}`;
+      }
+      const clean = (pref.replace(/[^A-Z]/g, "") || "AA").slice(-2).padStart(2, "A");
+      const base = (clean.charCodeAt(0) - 65) * 26 + (clean.charCodeAt(1) - 65) + idx;
+      const bloco = Math.floor(base / 676);
+      const resto = base % 676;
+      const c1 = String.fromCharCode(65 + Math.floor(resto / 26));
+      const c2 = String.fromCharCode(65 + (resto % 26));
+      return `#${c1}${c2}${String(bloco).padStart(3, "0")}`;
+    }
+
+    async function loadPresets() {
+      const data = await api("/api/presets");
+      presetsCache = data.presets || [];
+      activePresetId = data.active_preset_id;
+      renderPresetsUI();
+      const active = presetsCache.find((p) => p.id === activePresetId) || presetsCache[0];
+      if (active) fillPresetEditor(active);
+    }
+
+    function renderPresetsUI() {
+      const list = $("presetsList");
+      const sel = $("upPresetSelect");
+      list.innerHTML = "";
+      sel.innerHTML = "";
+
+      presetsCache.forEach((p) => {
+        const opt = document.createElement("option");
+        opt.value = p.id;
+        opt.textContent = p.nome;
+        if (p.id === activePresetId) opt.selected = true;
+        sel.appendChild(opt);
+
+        const card = document.createElement("div");
+        card.className = "list-card" + (p.id === activePresetId ? " selected" : "");
+        card.innerHTML = `
+          <div>
+            <strong>${escHtml(p.pasta_icon || "")} ${escHtml(p.nome)}</strong>
+            <div style="font-size:11px;color:var(--text-muted)">
+              Subpasta: ${p.enviar_nome_subpasta_antes ? "Sim" : "Não"} •
+              Figurinha: ${p.usar_figurinha_invisivel ? escHtml(p.figurinha_posicao) : "Não"}
+            </div>
+          </div>
+          <div class="row">
+            <button class="btn btn-sm" data-edit="${escHtml(p.id)}">Editar</button>
+            <button class="btn btn-sm btn-accent" data-use="${escHtml(p.id)}">Usar</button>
+          </div>
+        `;
+        card.querySelector("[data-edit]").onclick = () => fillPresetEditor(p);
+        card.querySelector("[data-use]").onclick = async () => {
+          await api("/api/presets/select", { method: "POST", body: JSON.stringify({ id: p.id }) });
+          activePresetId = p.id;
+          renderPresetsUI();
+          fillPresetEditor(p);
+          notify(`Padrão '${p.nome}' ativado.`);
+        };
+        list.appendChild(card);
+      });
+    }
+
+    function fillPresetEditor(p) {
+      $("prId").value = p.id || "";
+      $("prNome").value = p.nome || "";
+      $("prEnviarPasta").checked = !!p.enviar_nome_subpasta_antes;
+      $("prPastaIcon").value = p.pasta_icon || "📂";
+      $("prPastaTpl").value = p.pasta_template || "";
+      setBlockFormatValue("prPastaTpl", p.pasta_block_format || "none");
+      $("prUsarFig").checked = !!p.usar_figurinha_invisivel;
+      $("prFigPos").value = p.figurinha_posicao || "antes";
+      $("prStickerModo").value = p.sticker_modo || "auto";
+      $("prStickerAltura").value = p.sticker_altura || 120;
+      $("prStickerRef").value = p.sticker_ref || "";
+      $("prVideoIcon").value = p.video_icon || "🎬";
+      $("prVideoTpl").value = p.video_template || "";
+      setBlockFormatValue("prVideoTpl", p.video_block_format || "none");
+      $("prPdfIcon").value = p.pdf_icon || "📄";
+      $("prPdfTpl").value = p.pdf_template || "";
+      setBlockFormatValue("prPdfTpl", p.pdf_block_format || "none");
+      $("prOutrosIcon").value = p.outros_icon || "📎";
+      $("prOutrosTpl").value = p.outros_template || "";
+      setBlockFormatValue("prOutrosTpl", p.outros_block_format || "none");
+      $("prStickerModo").dispatchEvent(new Event("change"));
+      renderPreview();
+    }
+
+    function readPresetEditor() {
+      return {
+        id: $("prId").value.trim(),
+        nome: $("prNome").value.trim() || "Padrão Personalizado",
+        enviar_nome_subpasta_antes: $("prEnviarPasta").checked,
+        pasta_icon: $("prPastaIcon").value,
+        pasta_template: $("prPastaTpl").value,
+        pasta_block_format: blockFormatMap["prPastaTpl"] || "none",
+        usar_figurinha_invisivel: $("prUsarFig").checked,
+        figurinha_posicao: $("prFigPos").value,
+        sticker_modo: $("prStickerModo").value,
+        sticker_altura: Number($("prStickerAltura").value || 120),
+        sticker_ref: $("prStickerRef").value.trim(),
+        video_icon: $("prVideoIcon").value,
+        video_template: $("prVideoTpl").value,
+        video_block_format: blockFormatMap["prVideoTpl"] || "none",
+        pdf_icon: $("prPdfIcon").value,
+        pdf_template: $("prPdfTpl").value,
+        pdf_block_format: blockFormatMap["prPdfTpl"] || "none",
+        outros_icon: $("prOutrosIcon").value,
+        outros_template: $("prOutrosTpl").value,
+        outros_block_format: blockFormatMap["prOutrosTpl"] || "none",
+      };
+    }
+
+    function fmtPreview(tpl, vars, blockFmt = "none") {
+      const filled = (tpl || "").replace(/\{(\w+)(?::[^}]*)?\}/g, (_, k) =>
+        vars[k] !== undefined ? vars[k] : `{${k}}`
+      );
+      return renderTgHtmlPreview(filled, blockFmt);
+    }
+
+    function renderPreview() {
+      const p = readPresetEditor();
+      const useTables = $("upEnableTables").checked;
+      const useBq = $("upTagBlockquote").checked;
+      const t1 = sampleTag(0);
+      const t2 = sampleTag(1);
+
+      const figHtml = `<div class="tg-sticker-ghost">[ Figurinha Invisível • ${
+        p.sticker_modo === "auto" ? `WebP 512×${p.sticker_altura}px transparente` : escHtml(p.sticker_modo)
+      } ]</div>`;
+      let html = "";
+
+      if (p.usar_figurinha_invisivel && (p.figurinha_posicao === "antes" || p.figurinha_posicao === "ambos")) {
+        html += figHtml;
+      }
+
+      if (useTables) {
+        html += `
+          <div class="tg-bubble">
+            <div class="media-chip">MINI TABELA DO MÓDULO</div>
+            <div class="tg-quote">⚠️ <span class="tg-tag">Clique aqui para ir ao início do módulo.</span></div>
+            <div style="margin:8px 0;">➥ <strong>MÓDULO 01 - PROPRIEDADES COLIGATIVAS</strong></div>
+            <div>▸ <strong>Dica</strong></div>
+            <div class="tg-quote">Utilize as tags (ex: <span class="tg-tag">${t1}</span>, <span class="tg-tag">${t2}</span>) para navegar entre as aulas.</div>
+            <div style="margin-top:8px;">▸ <strong>Conteúdo</strong></div>
+            <div class="tg-quote"><span class="tg-tag">${t1}</span> - Pressão Máxima De Vapor\n\n<span class="tg-tag">${t2}</span> - Lista De Exercícios Comentada</div>
+            <div class="tg-quote">📌 <span class="tg-tag">Voltar à Tabela Geral</span></div>
+          </div>
+        `;
+      } else if (p.enviar_nome_subpasta_antes) {
+        html += `<div class="tg-bubble">${fmtPreview(
+          p.pasta_template,
+          { icon: p.pasta_icon, pasta: "2. Material didático", subpasta: "2. Material didático", indice: "01", total_pastas: "6", total_arquivos: "8" },
+          p.pasta_block_format
+        )}</div>`;
+      }
+
+      const vidBody = fmtPreview(
+        p.video_template,
+        {
+          tag: t1, icon: p.video_icon, nome: "Pressão Máxima De Vapor",
+          arquivo: "01 - Pressão Máxima De Vapor.mp4", pasta: "Módulo 01",
+          subpasta: "Módulo 01", topico: "1. Material didático",
+          indice: "01", total: "8", tamanho: "412.50 MB", duracao: "48:15", resolucao: "1080p",
+        },
+        p.video_block_format
+      );
+      const vidTagged = useTables && !p.video_template.includes("{tag}")
+        ? (useBq ? `<div class="tg-quote"><span class="tg-tag">${t1}</span></div><div class="tg-quote">${vidBody}</div>` : `<div><span class="tg-tag">${t1}</span></div><div>${vidBody}</div>`)
+        : `<div>${vidBody}</div>`;
+      html += `<div class="tg-bubble"><div class="media-chip">VÍDEO MP4 • STREAMING</div>${vidTagged}</div>`;
+
+      const pdfBody = fmtPreview(
+        p.pdf_template,
+        {
+          tag: t2, icon: p.pdf_icon, nome: "Lista De Exercícios Comentada",
+          arquivo: "02 - Lista De Exercícios Comentada.pdf", pasta: "Módulo 01",
+          subpasta: "Módulo 01", topico: "1. Material didático",
+          indice: "02", total: "8", tamanho: "6.40 MB",
+        },
+        p.pdf_block_format
+      );
+      const pdfTagged = useTables && !p.pdf_template.includes("{tag}")
+        ? (useBq ? `<div class="tg-quote"><span class="tg-tag">${t2}</span></div><div class="tg-quote">${pdfBody}</div>` : `<div><span class="tg-tag">${t2}</span></div><div>${pdfBody}</div>`)
+        : `<div>${pdfBody}</div>`;
+      html += `<div class="tg-bubble"><div class="media-chip">DOCUMENTO PDF</div>${pdfTagged}</div>`;
+
+      if (useTables) {
+        html += `
+          <div class="tg-bubble">
+            <div class="media-chip">TABELA GERAL (FIXADA NO FINAL)</div>
+            <div>📚 <strong>TABELA GERAL — CURSO COMPLETO</strong></div>
+            <div class="tg-quote"><strong>01.</strong> <span class="tg-tag">1. Material didático</span> — <code>8 arq.</code> (${t1} → ${t2})\n\n<strong>02.</strong> <span class="tg-tag">2. Linguagens e Redação</span> — <code>14 arq.</code> (...)</div>
+          </div>
+        `;
+      }
+
+      if (p.usar_figurinha_invisivel && (p.figurinha_posicao === "depois" || p.figurinha_posicao === "ambos")) {
+        html += figHtml;
+      }
+      $("tgPreview").innerHTML = html;
+    }
+
+    [
+      "prNome", "prEnviarPasta", "prPastaIcon", "prPastaTpl", "prUsarFig",
+      "prFigPos", "prStickerAltura", "prStickerRef", "prVideoIcon",
+      "prVideoTpl", "prPdfIcon", "prPdfTpl", "prOutrosIcon", "prOutrosTpl",
+    ].forEach((id) => $(id).addEventListener("input", renderPreview));
+
+    $("btnNewPreset").onclick = () => {
+      fillPresetEditor({
+        id: "", nome: "Novo Padrão", enviar_nome_subpasta_antes: true,
+        pasta_icon: "📌", pasta_template: "{icon} **{pasta}**\n━━━━━━━━━━━━━━━", pasta_block_format: "none",
+        usar_figurinha_invisivel: true, figurinha_posicao: "antes",
+        sticker_modo: "auto", sticker_altura: 120, sticker_ref: "",
+        video_icon: "🎬", video_template: "{icon} **{indice:02d} — {nome}**\n⏱ {duracao}", video_block_format: "none",
+        pdf_icon: "📄", pdf_template: "{icon} **{indice:02d} — {nome}** (PDF)", pdf_block_format: "none",
+        outros_icon: "📎", outros_template: "{icon} {nome}", outros_block_format: "none",
+      });
+    };
+
+    $("btnSavePreset").onclick = async () => {
+      const payload = readPresetEditor();
+      const res = await api("/api/presets", { method: "POST", body: JSON.stringify(payload) });
+      presetsCache = res.presets;
+      activePresetId = res.active_preset_id;
+      renderPresetsUI();
+      $("prId").value = activePresetId;
+      notify(`Padrão '${payload.nome}' salvo e ativado.`);
+    };
+
+    $("btnDelPreset").onclick = async () => {
+      const pid = $("prId").value;
+      if (!pid) return;
+      try {
+        const res = await api(`/api/presets/${encodeURIComponent(pid)}`, { method: "DELETE" });
+        presetsCache = res.presets;
+        activePresetId = res.active_preset_id;
+        renderPresetsUI();
+        if (presetsCache[0]) fillPresetEditor(presetsCache[0]);
+        notify("Padrão removido.");
+      } catch (e) { notify(e.message, "error"); }
+    };
+
+    // ======================== BOTS ========================
+
+    async function loadBots() {
+      const res = await api("/api/bots");
+      botsCache = res.bots || [];
+      const box = $("botsList");
+      box.innerHTML = botsCache.length
+        ? ""
+        : `<div style="color:var(--text-muted);font-size:12px;">Nenhum bot cadastrado.</div>`;
+
+      botsCache.forEach((b, idx) => {
+        const el = document.createElement("div");
+        el.className = "list-card";
+        el.innerHTML = `
+          <div>
+            <strong>${escHtml(b.nome)}</strong> <span style="color:var(--text-muted)">${escHtml(b.username || "(auto)")}</span>
+            <div style="font-size:11px;color:var(--text-dim)">${b.ativo ? "Ativo na rotação" : "Pausado"}</div>
+          </div>
+          <div class="row">
+            <button class="btn btn-sm" data-toggle="${idx}">${b.ativo ? "Pausar" : "Ativar"}</button>
+            <button class="btn btn-sm" data-edit="${idx}">Editar</button>
+            <button class="btn btn-sm btn-danger" data-del="${idx}">✕</button>
+          </div>
+        `;
+        el.querySelector("[data-toggle]").onclick = async () => {
+          await api(`/api/bots/${idx}`, { method: "PUT", body: JSON.stringify({ ativo: !b.ativo }) });
+          loadBots();
+        };
+        el.querySelector("[data-edit]").onclick = () => {
+          $("botEditIdx").value = idx;
+          $("botNome").value = b.nome;
+          $("botToken").value = b.token;
+          $("botUser").value = b.username || "";
+        };
+        el.querySelector("[data-del]").onclick = async () => {
+          await api(`/api/bots/${idx}`, { method: "DELETE" });
+          loadBots();
+          notify("Bot removido.");
+        };
+        box.appendChild(el);
+      });
+    }
+
+    $("btnSaveBot").onclick = async () => {
+      const idx = Number($("botEditIdx").value);
+      const body = {
+        nome: $("botNome").value.trim(),
+        token: $("botToken").value.trim(),
+        username: $("botUser").value.trim(),
+      };
+      try {
+        if (idx >= 0) await api(`/api/bots/${idx}`, { method: "PUT", body: JSON.stringify(body) });
+        else await api("/api/bots", { method: "POST", body: JSON.stringify(body) });
+        $("botEditIdx").value = -1;
+        $("botNome").value = "";
+        $("botToken").value = "";
+        $("botUser").value = "";
+        loadBots();
+        notify("Bot salvo!");
+      } catch (e) { notify(e.message, "error"); }
+    };
+
+    $("btnCancelBot").onclick = () => {
+      $("botEditIdx").value = -1;
+      $("botNome").value = "";
+      $("botToken").value = "";
+      $("botUser").value = "";
+    };
+
+    // ======================== DIALOGS, SELEÇÃO DE TÓPICOS, SCANNER & UPLOAD ========================
+
+    function renderTopicCheckboxes(grupos, remoteSummaryMap = null) {
+      const box = $("topicFilterBox");
+      const list = $("topicCheckboxesList");
+      if (!box || !list) return;
+
+      if (!grupos || !grupos.length) {
+        box.classList.add("hidden");
+        list.innerHTML = "";
+        return;
+      }
+
+      list.innerHTML = "";
+      grupos.forEach((g) => {
+        const nome = g.pasta;
+        const rem = remoteSummaryMap ? remoteSummaryMap[nome] : null;
+        const completo = rem && rem.missing === 0;
+        const statusTxt = rem
+          ? (completo
+              ? `COMPLETO (${rem.existing}/${rem.total})`
+              : `${rem.existing}/${rem.total} no destino • faltam ${rem.missing}`)
+          : `${g.qtd} arquivo(s)${g.tamanho ? " • " + g.tamanho : ""}`;
+
+        const row = document.createElement("label");
+        row.className = "switch-row";
+        row.style.padding = "5px 0";
+        row.innerHTML = `
+          <div class="switch-meta">
+            <strong>${escHtml(nome)}</strong>
+            <span style="color:${completo ? "var(--ok)" : "var(--text-muted)"}">${escHtml(statusTxt)}</span>
+          </div>
+          <span class="switch">
+            <input type="checkbox" class="topic-chk" value="${escHtml(nome)}" ${completo ? "" : "checked"} />
+            <span class="slider"></span>
+          </span>
+        `;
+        list.appendChild(row);
+      });
+      box.classList.remove("hidden");
+    }
+
+    function getSelectedTopics() {
+      const chks = Array.from(document.querySelectorAll(".topic-chk"));
+      if (!chks.length) return null;
+      return chks.filter((c) => c.checked).map((c) => c.value);
+    }
+
+    function limparScanRemoto() {
+      lastRemoteScan = null;
+      if ($("remoteScanResult")) $("remoteScanResult").textContent = "";
+    }
+
+    function limparScanLocalERemoto() {
+      limparScanRemoto();
+      lastScannedGroups = [];
+      if ($("scanResultBox")) $("scanResultBox").textContent = "";
+      if ($("topicFilterBox")) $("topicFilterBox").classList.add("hidden");
+      if ($("topicCheckboxesList")) $("topicCheckboxesList").innerHTML = "";
+    }
+
+    ["upRootPath", "upOrgMode"].forEach((id) => {
+      if ($(id)) $(id).addEventListener("change", limparScanLocalERemoto);
+    });
+    if ($("upDestId")) $("upDestId").addEventListener("change", limparScanRemoto);
+
+    $("btnToggleAllTopics").onclick = () => {
+      const chks = Array.from(document.querySelectorAll(".topic-chk"));
+      const anyUnchecked = chks.some((c) => !c.checked);
+      chks.forEach((c) => (c.checked = anyUnchecked));
+    };
+
+    async function loadDialogs() {
+      try {
+        const prevVal = $("upDestId").value;
+        const res = await api("/api/dialogs");
+        const dialogs = res.dialogs || [];
+        const sel = $("upDestId");
+        sel.innerHTML = "";
+        dialogs.forEach((d) => {
+          const opt = document.createElement("option");
+          opt.value = d.id;
+          opt.textContent = `[${d.type}] ${d.name}`;
+          if (String(d.id) === prevVal) opt.selected = true;
+          sel.appendChild(opt);
+        });
+        syncOrgSourceSelect(dialogs);
+      } catch (e) {
+        appendLog("Erro ao carregar canais/grupos: " + e.message, "warn");
+      }
+    }
+
+    $("btnLoadDialogs").onclick = loadDialogs;
+
+    $("btnScan").onclick = async () => {
+      $("scanResultBox").textContent = "Escaneando raiz local...";
+      try {
+        const r = await api("/api/scan", {
+          method: "POST",
+          body: JSON.stringify({
+            root_path: $("upRootPath").value,
+            org_mode: $("upOrgMode").value,
+          }),
+        });
+        lastScannedGroups = r.grupos || [];
+        renderTopicCheckboxes(lastScannedGroups);
+        $("scanResultBox").textContent =
+          `Encontrado: ${r.total_arquivos} arquivo(s) | ${r.total_grupos} tópico(s) | ${r.total_mini_tabelas} mini tabela(s) — Total: ${r.tamanho_total}`;
+      } catch (e) {
+        $("scanResultBox").textContent = "Erro: " + e.message;
+      }
+    };
+
+    $("btnScanRemote").onclick = async () => {
+      if ($("upDestMode").value !== "existing") {
+        notify("O scanner de destino só se aplica a grupos/canais já existentes.", "error");
+        return;
+      }
+
+      const btn = $("btnScanRemote");
+      const origTxt = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "Escaneando destino...";
+      $("remoteScanResult").textContent = "Verificando todos os arquivos no Telegram...";
+
+      try {
+        const rootPath = $("upRootPath").value;
+        const orgMode = $("upOrgMode").value;
+        const destId = $("upDestId").value;
+
+        const scanData = await api("/api/upload/check_remote", {
+          method: "POST",
+          body: JSON.stringify({
+            root_path: rootPath,
+            org_mode: orgMode,
+            dest_id: destId,
+          }),
+        });
+
+        lastRemoteScan = {
+          root_path: rootPath,
+          org_mode: orgMode,
+          dest_id: String(destId),
+          existing_rel_paths: scanData.existing_rel_paths || [],
+          existing_map: scanData.existing_map || {},
+        };
+
+        const summaryMap = {};
+        (scanData.topics_summary || []).forEach((t) => (summaryMap[t.topic] = t));
+
+        const gruposBase = lastScannedGroups.length
+          ? lastScannedGroups
+          : (scanData.topics_summary || []).map((t) => ({
+              pasta: t.topic,
+              qtd: t.total,
+              tamanho: "",
+            }));
+        renderTopicCheckboxes(gruposBase, summaryMap);
+
+        const resumoLinha = (scanData.topics_summary || [])
+          .map((t) => `${t.topic}: ${t.existing}/${t.total}`)
+          .join(" | ");
+
+        $("remoteScanResult").textContent =
+          `Destino '${scanData.dest_name}' (${scanData.scanned_messages} msgs): ` +
+          `${scanData.existing_count}/${scanData.total_local} já upado(s) • ${resumoLinha}`;
+        notify("Scanner concluído! Tópicos completos foram desmarcados automaticamente.");
+      } catch (e) {
+        limparScanRemoto();
+        $("remoteScanResult").textContent = "Erro no scanner: " + e.message;
+        notify(e.message, "error");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = origTxt;
+      }
+    };
+
+    $("btnStartUpload").onclick = async () => {
+      const rootPath = $("upRootPath").value;
+      const orgMode = $("upOrgMode").value;
+      const destMode = $("upDestMode").value;
+      const destId = $("upDestId").value;
+
+      const selectedTopics = getSelectedTopics();
+      if (selectedTopics && selectedTopics.length === 0) {
+        notify("Marque ao menos um tópico para enviar.", "error");
+        return;
+      }
+
+      const usarScan =
+        destMode === "existing" &&
+        lastRemoteScan &&
+        lastRemoteScan.root_path === rootPath &&
+        lastRemoteScan.org_mode === orgMode &&
+        lastRemoteScan.dest_id === String(destId);
+
+      const payload = {
+        root_path: rootPath,
+        org_mode: orgMode,
+        selected_topics: selectedTopics,
+        preset_id: $("upPresetSelect").value,
+        use_progress_db: $("upUseProgressDb").checked,
+        enable_tables: $("upEnableTables").checked,
+        tag_style: $("upTagStyle").value,
+        tag_prefix: $("upTagPrefix").value,
+        pin_general_table: $("upPinGeneralTable").checked,
+        tag_blockquote: $("upTagBlockquote").checked,
+        dest_mode: destMode,
+        dest_id: destId,
+        new_title: $("upNewTitle").value,
+        new_desc: $("upNewDesc").value,
+        forum_layout: $("upForumLayout").value,
+        convert_existing_forum: $("upConvertExistingForum").checked,
+        speed_profile: $("upSpeedProfile").value,
+        parallel_conns: Number($("upParallelConns").value || 4),
+        use_bots: $("upUseBots").checked,
+        promote_bots: $("upPromoteBots").checked,
+        thumb_mode: $("upThumbMode").value,
+        thumb_second: Number($("upThumbSec").value || 5),
+        thumb_path: $("upThumbPath").value,
+        prescan_confirmed: true,
+        reuse_mode: usarScan ? "reuse" : "",
+        skip_rel_paths: usarScan ? lastRemoteScan.existing_rel_paths : [],
+        remote_existing_map: usarScan ? lastRemoteScan.existing_map : {},
+        force_reupload: false,
+      };
+
+      const btn = $("btnStartUpload");
+      btn.disabled = true;
+      try {
+        await api("/api/upload/start", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        notify("Upload iniciado!");
+      } catch (e) {
+        btn.disabled = false;
+        notify(e.message, "error");
+        appendLog("Não foi possível iniciar: " + e.message, "error");
+      }
+    };
+
+    async function stopActiveJob() {
+      $("btnStopUpload").disabled = true;
+      $("btnStopOrganize").disabled = true;
+      $("btnStopUpload").textContent = "Cancelando...";
+      $("btnStopOrganize").textContent = "Cancelando...";
+      try {
+        await api("/api/upload/stop", { method: "POST" });
+        notify("Operação encerrada! Altere qualquer opção e inicie novamente.");
+      } catch (e) {
+        notify(e.message, "error");
+      } finally {
+        $("btnStopUpload").textContent = "Parar";
+        $("btnStopOrganize").textContent = "Parar";
+      }
+    }
+
+    $("btnStopUpload").onclick = stopActiveJob;
+    $("btnStopOrganize").onclick = stopActiveJob;
+
+    // ======================== WEBSOCKET ========================
+
+    function appendLog(msg, level = "info") {
+      const box = $("consoleLog");
+      const div = document.createElement("div");
+      div.className = "log-line " + level;
+      div.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+      box.appendChild(div);
+      while (box.childElementCount > MAX_LOG_NODES) box.removeChild(box.firstElementChild);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function applyStatus(st) {
+      const busy = !!st.running;
+      $("btnStartUpload").disabled = busy;
+      $("btnStartOrganize").disabled = busy;
+      if ($("btnScanRemote")) $("btnScanRemote").disabled = busy;
+      $("btnStopUpload").disabled = !busy;
+      $("btnStopOrganize").disabled = !busy;
+      if (!busy) {
+        $("btnStopUpload").textContent = "Parar";
+        $("btnStopOrganize").textContent = "Parar";
+      }
+      $("statPhase").textContent = st.phase || "Aguardando";
+      $("statSpeed").textContent = `${Number(st.speed_mb || 0).toFixed(2)} MB/s`;
+      $("statCounts").textContent = `${st.done + st.skipped} / ${st.total} (falhas: ${st.failed})`;
+      $("statCurrentFile").textContent =
+        st.current_file || (st.phase === "cancelado" ? "Cancelado — pronto para nova configuração" : "Pronto para iniciar");
+      $("progressBar").style.width = `${st.file_pct || 0}%`;
+
+      if (wasRunning && !busy) loadDbStats();
+      wasRunning = busy;
+    }
+
+    function connectWS() {
+      if (ws) ws.close();
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(authToken)}`);
+      ws.onmessage = (ev) => {
+        const packet = JSON.parse(ev.data);
+        if (packet.type === "status") applyStatus(packet.data);
+        else if (packet.type === "log") appendLog(packet.data.msg, packet.data.level);
+        else if (packet.type === "dialogs_refresh") loadDialogs();
+        else if (packet.type === "logs_init") {
+          $("consoleLog").innerHTML = "";
+          packet.data.slice(-MAX_LOG_NODES).forEach((l) => appendLog(l.msg, l.level));
+        }
+      };
+    }
+
+    initTelegramEditors();
+    renderOrderList();
+    renderOrgPreview();
+    updateEcoUI();
+    checkAuthStatus();
+  </script>
+</body>
+</html>
