@@ -1,9 +1,8 @@
-*.log
-logs/
-*.json
-*.db
-*.sqlite3
-*venv
-_temp_processamento/
-sessoes/
-alterar.txt
+# Ignora tudo por padrão
+*
+
+# Permite o próprio .gitignore, arquivos .py e a pasta static/
+!.gitignore
+!*.py
+!static/
+!static/**

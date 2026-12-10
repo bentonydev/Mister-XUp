@@ -262,7 +262,6 @@
 
             <div id="scanResultBox" class="status-msg" style="margin-bottom:14px;"></div>
 
-            <!-- SELEÇÃO INDIVIDUAL DE TÓPICOS A ENVIAR -->
             <div id="topicFilterBox" class="option-box hidden">
               <div class="row" style="justify-content:space-between;margin-bottom:8px;">
                 <strong style="font-size:12.5px;">Tópicos a enviar (desmarque os já completos)</strong>
@@ -454,7 +453,6 @@
               <input type="text" id="upThumbPath" placeholder="/media/thorzin/Armazenamento 1/thumb2.jpg" />
             </div>
 
-            <!-- BOTÃO DE SCANNER DO DESTINO ACIMA DO UPLOAD -->
             <div style="margin-top:14px;">
               <button class="btn btn-full" id="btnScanRemote" type="button">Escanear Destino (Verificar já upados)</button>
               <div id="remoteScanResult" class="status-msg"></div>
@@ -472,7 +470,7 @@
       <section id="tabOrganize" class="tab-pane hidden">
         <div class="grid-2">
           <div class="glass-panel">
-            <h2 class="section-title">1. Origem & Novo Canal Organizado</h2>
+            <h2 class="section-title">1. Origem & Novo Destino Organizado</h2>
 
             <div class="field">
               <label class="field-label">Canal / Grupo de Origem (já upado)</label>
@@ -497,18 +495,26 @@
             </div>
 
             <div class="vars-hint" style="margin-bottom:14px;">
-              Filtro ativo: somente arquivos <code>.pdf</code> e <code>.mp4</code> serão mantidos no canal organizado (demais formatos são ignorados).
+              Filtro ativo: somente arquivos <code>.pdf</code> e <code>.mp4</code> serão mantidos no destino organizado (demais formatos são ignorados).
             </div>
 
             <div class="grid-2">
               <div class="field">
-                <label class="field-label">Nome do Novo Canal (Replicado + organizado)</label>
-                <input type="text" id="orgNewChannelName" placeholder="Ex: Curso Redação 2026 organizado" />
+                <label class="field-label">Destino Organizado</label>
+                <select id="orgDestKind">
+                  <option value="forum" selected>Grupo com Tópicos (cada tópico individual)</option>
+                  <option value="channel">Canal Organizado</option>
+                </select>
               </div>
               <div class="field">
-                <label class="field-label">Prefixo das # Principais (Subpastas Raiz)</label>
-                <input type="text" id="orgRootTagPrefix" value="MOD" placeholder="MOD, CAP, M" maxlength="8" />
+                <label class="field-label">Nome do Novo Destino</label>
+                <input type="text" id="orgNewChannelName" placeholder="Ex: Curso Redação 2026 organizado" />
               </div>
+            </div>
+
+            <div class="field">
+              <label class="field-label">Prefixo das # Principais (Subpastas Raiz)</label>
+              <input type="text" id="orgRootTagPrefix" value="MOD" placeholder="MOD, CAP, M" maxlength="8" />
             </div>
 
             <h2 class="section-title" style="margin-top:16px;">2. Capa Inicial (1ª Mensagem) & # Principais</h2>
@@ -560,7 +566,7 @@
               </div>
             </div>
 
-            <h2 class="section-title" style="margin-top:16px;">3. Ordem das Subpastas no Canal Organizado</h2>
+            <h2 class="section-title" style="margin-top:16px;">3. Ordem das Subpastas no Destino Organizado</h2>
 
             <div class="field">
               <label class="field-label">Modo de Ordenação</label>
@@ -602,7 +608,7 @@
               <label class="switch-row">
                 <div class="switch-meta">
                   <strong>Adicionar capa final ao terminar a organização</strong>
-                  <span>Envia GIF, vídeo ou imagem (com ou sem texto) no final do canal</span>
+                  <span>Envia GIF, vídeo ou imagem (com ou sem texto) no final do destino</span>
                 </div>
                 <span class="switch">
                   <input type="checkbox" id="orgUseEndCover" />
@@ -640,12 +646,54 @@
               </div>
             </div>
 
+            <h2 class="section-title" style="margin-top:16px;">6. Velocidade & Quantidade de Envios</h2>
+
+            <div class="grid-2">
+              <div class="field">
+                <label class="field-label">Ritmo de Envio</label>
+                <select id="orgSpeedPreset">
+                  <option value="seguro">Seguro (10/lote • 1.2s)</option>
+                  <option value="rapido" selected>Rápido (25/lote • 0.45s)</option>
+                  <option value="turbo">Turbo (45/lote • 0.25s)</option>
+                  <option value="maximo">Máximo (80/lote • 0.12s)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label class="field-label">Envios por Lote (Rajada)</label>
+                <input type="number" id="orgBatchSize" min="5" max="150" value="25" />
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field">
+                <label class="field-label">Delay entre Envios (seg)</label>
+                <input type="number" id="orgSendDelay" min="0.05" max="5" step="0.05" value="0.45" />
+              </div>
+              <div class="field">
+                <label class="field-label">Pausa após cada Lote (seg)</label>
+                <input type="number" id="orgBatchPause" min="0" max="30" step="0.5" value="3" />
+              </div>
+            </div>
+
+            <div class="option-box">
+              <label class="switch-row">
+                <div class="switch-meta">
+                  <strong>Rotação de Bots no Organizar</strong>
+                  <span>Alterna conta + bots ativos (multiplica envios/min mantendo a ordem exata)</span>
+                </div>
+                <span class="switch">
+                  <input type="checkbox" id="orgUseBots" checked />
+                  <span class="slider"></span>
+                </span>
+              </label>
+            </div>
+
             <div class="row" style="margin:14px 0;">
-              <button class="btn btn-accent" id="btnStartOrganize" style="flex:1;padding:12px;">Organizar em Novo Canal</button>
+              <button class="btn btn-accent" id="btnStartOrganize" style="flex:1;padding:12px;">Organizar Destino</button>
               <button class="btn btn-danger" id="btnStopOrganize" style="padding:12px 18px;" disabled>Parar</button>
             </div>
 
-            <h2 class="section-title">Pré-visualização do Canal Organizado</h2>
+            <h2 class="section-title">Pré-visualização do Destino Organizado</h2>
             <div id="orgPreviewBox" class="tg-preview-box"></div>
           </div>
         </div>
@@ -842,6 +890,12 @@
     const MAX_LOG_NODES = 120;
     const ECO_TIMEOUT_MS = 60000;
     const PROFILE_DEFAULT_CONNS = { seguro: 2, equilibrado: 4, turbo: 6 };
+    const ORG_SPEED_PRESETS = {
+      seguro: { batch: 10, delay: 1.2, pause: 4.0 },
+      rapido: { batch: 25, delay: 0.45, pause: 3.0 },
+      turbo:  { batch: 45, delay: 0.25, pause: 2.5 },
+      maximo: { batch: 80, delay: 0.12, pause: 2.0 },
+    };
 
     let authToken = sessionStorage.getItem("tg_x_token") || "";
     let presetsCache = [];
@@ -1424,6 +1478,14 @@
     ];
     let orgIsForum = false;
 
+    $("orgSpeedPreset").onchange = () => {
+      const p = ORG_SPEED_PRESETS[$("orgSpeedPreset").value];
+      if (!p) return;
+      $("orgBatchSize").value = p.batch;
+      $("orgSendDelay").value = p.delay;
+      $("orgBatchPause").value = p.pause;
+    };
+
     function syncOrgSourceSelect(dialogs) {
       const sel = $("orgSourceId");
       if (!sel) return;
@@ -1494,6 +1556,7 @@
     };
 
     $("orgTopicId").onchange = atualizarNomeReplicado;
+    $("orgDestKind").onchange = renderOrgPreview;
 
     $("orgCoverType").onchange = () => {
       $("orgCoverPathBox").classList.toggle("hidden", $("orgCoverType").value === "none");
@@ -1591,6 +1654,9 @@
 
     function renderOrgPreview() {
       const pref = ($("orgRootTagPrefix").value || "MOD").toUpperCase().replace(/[^A-Z0-9_]/g, "");
+      const destKindLabel = $("orgDestKind").value === "forum"
+        ? "GRUPO COM TÓPICOS (INDIVIDUAL)"
+        : "CANAL ORGANIZADO";
       const mainLines = orgModules
         .map((m, i) => `<span class="tg-tag">#${pref}${String(i + 1).padStart(2, "0")}</span> — ${escHtml(m.title)}`)
         .join("\n");
@@ -1607,7 +1673,7 @@
 
       let html = `
         <div class="tg-bubble">
-          <div class="media-chip">${coverChip} • ${escHtml($("orgNewChannelName").value || "Canal organizado")}</div>
+          <div class="media-chip">${destKindLabel} • ${coverChip} • ${escHtml($("orgNewChannelName").value || "Destino organizado")}</div>
           <div>${coverCaption}</div>
         </div>
       `;
@@ -1628,7 +1694,7 @@
 
         html += `
           <div class="tg-bubble">
-            <div class="media-chip">SUMÁRIO DA SUBPASTA 01</div>
+            <div class="media-chip">TÓPICO / MÓDULO 01 • ${escHtml(first.title)}</div>
             <div>${renderTgHtmlPreview(subTxt, blockFormatMap["orgSubpanelTpl"])}</div>
           </div>
         `;
@@ -1643,7 +1709,7 @@
 
         html += `
           <div class="tg-bubble">
-            <div class="media-chip">ANTES DA AULA + PDF (CAPA ORIGINAL DA AULA INTACTA)</div>
+            <div class="media-chip">ITEM DENTRO DO TÓPICO 01 (CAPA ORIGINAL INTACTA)</div>
             <div>${renderTgHtmlPreview(lessonTxt, blockFormatMap["orgLessonTagTpl"])}</div>
           </div>
         `;
@@ -1693,6 +1759,7 @@
           source_id: Number($("orgSourceId").value),
           scope_mode: $("orgScopeMode").value,
           topic_id: $("orgScopeMode").value === "topic" ? Number($("orgTopicId").value) : null,
+          dest_kind: $("orgDestKind").value,
           new_channel_name: $("orgNewChannelName").value.trim(),
           root_tag_prefix: $("orgRootTagPrefix").value.trim(),
           cover: {
@@ -1720,6 +1787,13 @@
             use_text: $("orgUseEndText").checked,
             text: $("orgEndText").value,
             text_block_format: blockFormatMap["orgEndText"] || "none",
+          },
+          speed: {
+            preset: $("orgSpeedPreset").value,
+            batch_size: Number($("orgBatchSize").value || 25),
+            send_delay: Number($("orgSendDelay").value || 0.45),
+            batch_pause: Number($("orgBatchPause").value || 3.0),
+            use_bots: $("orgUseBots").checked,
           },
         };
         $("btnStartOrganize").disabled = true;
@@ -2310,14 +2384,27 @@
       $("btnStopOrganize").disabled = true;
       $("btnStopUpload").textContent = "Cancelando...";
       $("btnStopOrganize").textContent = "Cancelando...";
+
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 5000);
+
       try {
-        await api("/api/upload/stop", { method: "POST" });
+        await api("/api/upload/stop", { method: "POST", signal: ctrl.signal });
         notify("Operação encerrada! Altere qualquer opção e inicie novamente.");
       } catch (e) {
-        notify(e.message, "error");
+        const msg = e.name === "AbortError"
+          ? "Cancelamento forçado (tempo esgotado). Painel destravado."
+          : e.message;
+        notify(msg, "error");
       } finally {
+        clearTimeout(timer);
         $("btnStopUpload").textContent = "Parar";
         $("btnStopOrganize").textContent = "Parar";
+        $("btnStopUpload").disabled = true;
+        $("btnStopOrganize").disabled = true;
+        $("btnStartUpload").disabled = false;
+        $("btnStartOrganize").disabled = false;
+        if ($("btnScanRemote")) $("btnScanRemote").disabled = false;
       }
     }
 
