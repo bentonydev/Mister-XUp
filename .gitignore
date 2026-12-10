@@ -3,3 +3,7 @@ logs/
 *.json
 *.db
 *.sqlite3
+*venv
+_temp_processamento/
+sessoes/
+alterar.txt
