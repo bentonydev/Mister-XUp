@@ -1430,6 +1430,18 @@ async def _promover_bots_no_destino(
             state.log(f"Bot {uname} promovido a admin no destino.", "ok")
         except Exception as e:
             state.log(f"Aviso ao promover {uname}: {e}", "warn")
+        
+async def _toggle_forum_compativel(
+    client_obj: TelegramClient, forum_ent, enabled: bool = True, layout: str = "list"
+):
+    input_forum = await client_obj.get_input_entity(forum_ent)
+    sig_params = inspect.signature(ToggleForumRequest.__init__).parameters
+    kwargs = {"channel": input_forum, "enabled": bool(enabled)}
+    if "tabs" in sig_params:
+        kwargs["tabs"] = layout == "tabs"
+    if "sidebar" in sig_params:
+        kwargs["sidebar"] = False
+    await client_obj(ToggleForumRequest(**kwargs))
 
 
 async def _resolver_ou_criar_destino(
@@ -1449,7 +1461,9 @@ async def _resolver_ou_criar_destino(
                 res = await user_client(MigrateChatRequest(entity.id))
                 entity = res.chats[0]
             if isinstance(entity, Channel) and not getattr(entity, "forum", False):
-                await user_client(ToggleForumRequest(channel=entity, enabled=True))
+                await _toggle_forum_compativel(
+                    user_client, entity, enabled=True, layout=forum_layout
+                )
                 entity = await user_client.get_entity(entity.id)
                 state.log(f"Tópicos ativados em '{entity.title}'.", "ok")
     elif dest_mode == "create_forum":
@@ -1459,7 +1473,12 @@ async def _resolver_ou_criar_destino(
             CreateChannelRequest(title=titulo, about=desc, megagroup=True, broadcast=False)
         )
         entity = res.chats[0]
-        await user_client(ToggleForumRequest(channel=entity, enabled=True))
+        await asyncio.sleep(1.0)
+        if not getattr(entity, "forum", False):
+            await _toggle_forum_compativel(
+                user_client, entity, enabled=True, layout=forum_layout
+            )
+            await asyncio.sleep(1.0)
         entity = await user_client.get_entity(entity.id)
         state.log(f"Fórum criado: '{entity.title}'", "ok")
         state.emit("dialogs_refresh", {})
