@@ -2078,32 +2078,26 @@ async def executar_tarefa_upload(params: dict, run_id: int):
             if cancel_event.is_set():
                 raise asyncio.CancelledError()
 
+            # Cria/obtém o tópico apenas para a pasta de 1º nível da raiz (ex.: Atualidades);
+            # todas as subpastas internas vão direto para dentro desse mesmo tópico.
+            nome_topico_alvo = nome_topico or (raiz.name or "Geral")
+            reply_topico = (
+                await obter_ou_criar_topico(
+                    user_client,
+                    chat_obj,
+                    target_id,
+                    nome_topico_alvo,
+                    db,
+                    cache_topicos,
+                    forcar_forum=True,
+                )
+                if eh_forum
+                else None
+            )
+
             for sec_idx, (sec_nome, arqs) in enumerate(secoes, start=1):
                 if cancel_event.is_set():
                     raise asyncio.CancelledError()
-
-                if eh_forum:
-                    if modo == "subpastas":
-                        nome_topico_alvo = (
-                            f"{nome_topico} • {sec_nome}"
-                            if nome_topico
-                            and _texto_canonico(sec_nome) != _texto_canonico(nome_topico)
-                            else (sec_nome or nome_topico)
-                        )
-                    else:
-                        nome_topico_alvo = nome_topico or sec_nome
-                    reply_topico = await obter_ou_criar_topico(
-                        user_client,
-                        chat_obj,
-                        target_id,
-                        nome_topico_alvo,
-                        db,
-                        cache_topicos,
-                        forcar_forum=True,
-                    )
-                else:
-                    nome_topico_alvo = nome_topico or sec_nome
-                    reply_topico = None
 
                 pendentes: List[Tuple[int, Path, str, str]] = []
                 lote_db_pulados: List[tuple] = []
@@ -2267,7 +2261,7 @@ async def executar_tarefa_upload(params: dict, run_id: int):
                             "arquivo": _html.escape(arq.name),
                             "pasta": _html.escape(sec_nome),
                             "subpasta": _html.escape(sec_nome),
-                            "topico": _html.escape(nome_topico_alvo or sec_nome),
+                            "topico": _html.escape(nome_topico_alvo),
                             "indice": idx_local,
                             "total": len(arqs),
                             "tamanho": formatar_tamanho(tam),
@@ -2315,7 +2309,7 @@ async def executar_tarefa_upload(params: dict, run_id: int):
                                 tam,
                                 msg_env.id,
                                 reply_topico,
-                                nome_topico_alvo or sec_nome,
+                                nome_topico_alvo,
                                 sec_nome,
                                 tag_aula,
                                 seq_global,
