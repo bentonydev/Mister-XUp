@@ -55,7 +55,7 @@ TEMP_DIR = BASE_DIR / "temp_uploader"
 CONFIG_FILE = BASE_DIR / "config.json"
 LOG_FILE = BASE_DIR / "erros.log"
 
-# Mantém o SQLite na pasta pessoal para evitar travamentos/locks em NTFS/exFAT
+# Mantém o SQLite na pasta pessoal (ext4) para evitar travamentos/locks em NTFS/exFAT
 DB_FILE = Path.home() / ".tg_uploader_progresso.db"
 
 SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
@@ -69,7 +69,9 @@ LOTE_ENCAMINHAMENTO_ORG = 100
 LIMITE_NOVAS_MENSAGENS_ORG: Optional[int] = None
 
 FORUM_USES_PEER = "peer" in inspect.signature(GetForumTopics.__init__).parameters
-CREATE_TOPIC_USES_PEER = "peer" in inspect.signature(CreateForumTopic.__init__).parameters
+CREATE_TOPIC_SIG_PARAMS = inspect.signature(CreateForumTopic.__init__).parameters
+CREATE_TOPIC_USES_PEER = "peer" in CREATE_TOPIC_SIG_PARAMS
+CREATE_TOPIC_NEEDS_RANDOM_ID = "random_id" in CREATE_TOPIC_SIG_PARAMS
 
 CHANNEL_LIKE_TYPES = tuple(
     t
@@ -353,11 +355,14 @@ def _link_mensagem(chat_obj, msg_id: int) -> str:
 def _thread_kwargs(method, topic_id: Optional[int]) -> dict:
     if topic_id is None:
         return {}
+    tid = int(topic_id)
+    if tid <= 0:
+        return {}
     sig = inspect.signature(method).parameters
     if "message_thread_id" in sig:
-        return {"message_thread_id": int(topic_id)}
+        return {"message_thread_id": tid}
     if "reply_to_message_id" in sig:
-        return {"reply_to_message_id": int(topic_id)}
+        return {"reply_to_message_id": tid}
     return {}
 
 
@@ -388,6 +393,16 @@ def _build_pyro_client(
     if bot_token:
         kwargs["bot_token"] = str(bot_token)
     return Client(**kwargs)
+
+
+async def _garantir_me_pyro(client: Client):
+    if not getattr(client, "is_connected", False):
+        await asyncio.wait_for(client.start(), timeout=20.0)
+    if getattr(client, "me", None) is None:
+        try:
+            await asyncio.wait_for(client.get_me(), timeout=10.0)
+        except Exception:
+            pass
 
 
 # ======================== CONFIGURAÇÃO JSON ========================
@@ -989,9 +1004,6 @@ def _gerar_mapa_tags(
 
 
 async def listar_topicos_forum(user_client: Client, chat_obj) -> List[dict]:
-    if not getattr(chat_obj, "is_forum", False):
-        return []
-
     peer = await user_client.resolve_peer(chat_obj.id)
     kw = {"peer": peer} if FORUM_USES_PEER else {"channel": peer}
     topicos: List[dict] = []
@@ -1016,10 +1028,18 @@ async def listar_topicos_forum(user_client: Client, chat_obj) -> List[dict]:
                 topicos.append({"id": int(tid), "title": str(title)})
     except Exception as e:
         logging.warning(f"Falha ao listar tópicos do fórum: {e}")
-        state.log(f"Aviso ao listar tópicos do fórum: {e}", "warn")
 
     topicos.sort(key=lambda x: (0 if x["id"] == 1 else 1, natural_sort_key(x["title"])))
     return topicos
+
+
+def _gerar_random_id_topico(user_client: Client) -> int:
+    if hasattr(user_client, "rnd_id") and callable(user_client.rnd_id):
+        try:
+            return int(user_client.rnd_id())
+        except Exception:
+            pass
+    return int(secrets.randbits(63)) or 1
 
 
 async def obter_ou_criar_topico(
@@ -1029,7 +1049,10 @@ async def obter_ou_criar_topico(
     nome_topico: Optional[str],
     db: Optional[ProgressDB],
     cache_topicos: Dict[str, int],
+    forcar_forum: bool = False,
 ) -> Optional[int]:
+    if not getattr(chat_obj, "is_forum", False) and not forcar_forum:
+        return None
     if not nome_topico:
         return 1
 
@@ -1054,6 +1077,8 @@ async def obter_ou_criar_topico(
 
     peer = await user_client.resolve_peer(chat_obj.id)
     kw = {"peer": peer} if CREATE_TOPIC_USES_PEER else {"channel": peer}
+    if CREATE_TOPIC_NEEDS_RANDOM_ID:
+        kw["random_id"] = _gerar_random_id_topico(user_client)
     res = await user_client.invoke(CreateForumTopic(**kw, title=nome_topico[:128]))
 
     novo_id = None
@@ -1073,7 +1098,13 @@ async def obter_ou_criar_topico(
         if db:
             db.salvar_topico(dest_id, nome_topico, novo_id)
         state.log(f"Tópico criado no Fórum: '{nome_topico}' (ID {novo_id})", "ok")
-    return novo_id or 1
+        return novo_id
+
+    state.log(
+        f"Aviso: não foi possível obter ID do tópico '{nome_topico}'; enviando no Geral.",
+        "warn",
+    )
+    return 1
 
 
 async def escanear_arquivos_no_destino(
@@ -1313,6 +1344,85 @@ async def escanear_arquivos_no_destino(
 # ======================== CONEXÃO E PROMOÇÃO DE BOTS ========================
 
 
+async def _conectar_bot_com_recuperacao(
+    cfg: dict,
+    idx: int,
+    bot_info: dict,
+    parallel_conns: int,
+    cancel_event: asyncio.Event,
+) -> Optional[Tuple[dict, Client]]:
+    safe_name = re.sub(r"[^a-zA-Z0-9_-]", "_", bot_info["nome"])
+    session_base = f"bot_{idx}_{safe_name}"
+    session_path = SESSIONS_DIR / f"{session_base}.session"
+
+    async def _tentar_iniciar(in_mem: bool = False) -> Tuple[dict, Client]:
+        if cancel_event.is_set():
+            raise asyncio.CancelledError()
+        cli = _build_pyro_client(
+            session_name=session_base,
+            api_id=int(cfg["api_id"]),
+            api_hash=str(cfg["api_hash"]),
+            bot_token=bot_info["token"],
+            parallel_conns=parallel_conns,
+            in_memory=in_mem,
+        )
+        try:
+            await asyncio.wait_for(cli.start(), timeout=20.0)
+            me = await asyncio.wait_for(cli.get_me(), timeout=10.0)
+            info_atualizada = dict(bot_info)
+            if getattr(me, "username", None):
+                info_atualizada["username"] = f"@{me.username}"
+            return info_atualizada, cli
+        except Exception:
+            try:
+                await asyncio.wait_for(cli.stop(), timeout=3.0)
+            except Exception:
+                pass
+            raise
+
+    try:
+        return await _tentar_iniciar(in_mem=False)
+    except asyncio.TimeoutError:
+        state.log(
+            f"Timeout (20s) ao conectar bot '{bot_info['nome']}'. Tentando em memória...", "warn"
+        )
+        try:
+            return await _tentar_iniciar(in_mem=True)
+        except Exception:
+            return None
+    except asyncio.CancelledError:
+        raise
+    except Exception as e:
+        msg_err = str(e).lower()
+        state.log(
+            f"Bot '{bot_info['nome']}' teve falha na sessão ({e}). Limpando e refazendo login...",
+            "warn",
+        )
+        for ext in ("", "-journal", "-wal", "-shm"):
+            arq_lock = Path(f"{session_path}{ext}")
+            if arq_lock.exists():
+                try:
+                    arq_lock.unlink()
+                except Exception:
+                    pass
+        await asyncio.sleep(0.5)
+        try:
+            return await _tentar_iniciar(in_mem=False)
+        except Exception:
+            try:
+                return await _tentar_iniciar(in_mem=True)
+            except Exception as e2:
+                if "locked" in msg_err or "database" in msg_err:
+                    state.log(
+                        f"Database ainda bloqueada para '{bot_info['nome']}': {e2}", "error"
+                    )
+                else:
+                    state.log(
+                        f"Falha ao refazer login do bot '{bot_info['nome']}': {e2}", "error"
+                    )
+                return None
+
+
 async def conectar_bots_ativos(
     cfg: dict, cancel_event: asyncio.Event, parallel_conns: int = 2
 ) -> List[Tuple[dict, Client]]:
@@ -1322,38 +1432,17 @@ async def conectar_bots_ativos(
         if cancel_event.is_set():
             raise asyncio.CancelledError()
         state.log(f"Conectando bot '{bot_info['nome']}'...", "info")
-        safe_name = re.sub(r"[^a-zA-Z0-9_-]", "_", bot_info["nome"])
-        bot_client = _build_pyro_client(
-            session_name=f"bot_{idx}_{safe_name}",
-            api_id=int(cfg["api_id"]),
-            api_hash=str(cfg["api_hash"]),
-            bot_token=bot_info["token"],
-            parallel_conns=parallel_conns,
+        res = await _conectar_bot_com_recuperacao(
+            cfg, idx, bot_info, parallel_conns, cancel_event
         )
-        try:
-            await asyncio.wait_for(bot_client.start(), timeout=20.0)
-            me = await asyncio.wait_for(bot_client.get_me(), timeout=10.0)
-            bot_info["username"] = f"@{me.username}"
-            conectados.append((bot_info, bot_client))
-            state.log(f"Bot conectado: {bot_info['nome']} ({bot_info['username']})", "ok")
-        except asyncio.TimeoutError:
-            state.log(f"Timeout (20s) ao conectar bot '{bot_info['nome']}'. Pulando.", "warn")
-            try:
-                await asyncio.wait_for(bot_client.stop(), timeout=3.0)
-            except Exception:
-                pass
-        except asyncio.CancelledError:
-            try:
-                await bot_client.stop()
-            except Exception:
-                pass
-            raise
-        except Exception as e:
-            state.log(f"Falha ao conectar bot '{bot_info['nome']}': {e}", "warn")
-            try:
-                await asyncio.wait_for(bot_client.stop(), timeout=3.0)
-            except Exception:
-                pass
+        if res:
+            info_ok, cli_ok = res
+            bot_info["username"] = info_ok.get("username", bot_info.get("username", ""))
+            conectados.append((bot_info, cli_ok))
+            state.log(
+                f"Bot conectado e pronto: {bot_info['nome']} ({bot_info.get('username', '')})",
+                "ok",
+            )
     salvar_config(cfg)
     return conectados
 
@@ -1367,6 +1456,7 @@ async def resolver_chat_para_bot(
     eh_forum: bool,
 ):
     async def tentar():
+        await _garantir_me_pyro(bot_client)
         await asyncio.wait_for(bot_client.resolve_peer(target_id), timeout=8.0)
         return await asyncio.wait_for(bot_client.get_chat(target_id), timeout=8.0)
 
@@ -1409,7 +1499,7 @@ async def _promover_bots_no_destino(
         post_messages=True,
         edit_messages=True,
         delete_messages=True,
-        manage_topics=bool(getattr(chat_obj, "is_forum", False)),
+        manage_topics=True,
         pin_messages=True,
     )
     for b_info, _ in bots_conectados:
@@ -1510,11 +1600,12 @@ async def _resolver_ou_criar_destino(
                 chat_obj = await _criar_supergrupo_forum(
                     user_client, titulo, desc, forum_layout
                 )
-            elif not getattr(chat_obj, "is_forum", False):
+            else:
                 try:
                     await _toggle_forum_compativel(
                         user_client, chat_obj.id, enabled=True, layout=forum_layout
                     )
+                    await asyncio.sleep(1.0)
                     chat_obj = await user_client.get_chat(chat_obj.id)
                     state.log(f"Tópicos ativados em '{chat_obj.title}'.", "ok")
                 except Exception as e:
@@ -1541,7 +1632,9 @@ async def _resolver_ou_criar_destino(
         await _promover_bots_no_destino(user_client, chat_obj, bots_conectados, cancel_event)
 
     target_id = int(chat_obj.id)
-    eh_forum = bool(getattr(chat_obj, "is_forum", False))
+    eh_forum = bool(getattr(chat_obj, "is_forum", False)) or (
+        quer_topicos and getattr(chat_obj, "type", None) != enums.ChatType.CHANNEL
+    )
     return chat_obj, target_id, eh_forum
 
 
@@ -1630,6 +1723,7 @@ async def _enviar_figurinha_invisivel(
 ):
     if not preset.get("usar_figurinha_invisivel"):
         return
+    await _garantir_me_pyro(client)
     modo = preset.get("sticker_modo", "auto")
     tkw = _thread_kwargs(client.send_sticker, reply_to)
     try:
@@ -1669,8 +1763,7 @@ async def _enviar_com_client_especifico(
     if not arquivo.exists() or not arquivo.is_file():
         raise FileNotFoundError(f"Arquivo não encontrado: {arquivo}")
 
-    if not getattr(client, "is_connected", False):
-        await asyncio.wait_for(client.start(), timeout=20.0)
+    await _garantir_me_pyro(client)
     await asyncio.wait_for(client.resolve_peer(chat_id), timeout=10.0)
 
     has_thumb = _imagem_valida(thumb_path)
@@ -1723,7 +1816,8 @@ async def _enviar_com_client_especifico(
             return await _disparar(usar_thumb=has_thumb, usar_stream=False)
         except AttributeError as ae:
             msg_err = str(ae)
-            if "write" in msg_err or "writable" in msg_err:
+            if any(k in msg_err for k in ("write", "writable", "is_premium")):
+                await _garantir_me_pyro(client)
                 return await _disparar(usar_thumb=False, usar_stream=True)
             raise
 
@@ -1984,17 +2078,32 @@ async def executar_tarefa_upload(params: dict, run_id: int):
             if cancel_event.is_set():
                 raise asyncio.CancelledError()
 
-            reply_topico = (
-                await obter_ou_criar_topico(
-                    user_client, chat_obj, target_id, nome_topico, db, cache_topicos
-                )
-                if eh_forum
-                else None
-            )
-
             for sec_idx, (sec_nome, arqs) in enumerate(secoes, start=1):
                 if cancel_event.is_set():
                     raise asyncio.CancelledError()
+
+                if eh_forum:
+                    if modo == "subpastas":
+                        nome_topico_alvo = (
+                            f"{nome_topico} • {sec_nome}"
+                            if nome_topico
+                            and _texto_canonico(sec_nome) != _texto_canonico(nome_topico)
+                            else (sec_nome or nome_topico)
+                        )
+                    else:
+                        nome_topico_alvo = nome_topico or sec_nome
+                    reply_topico = await obter_ou_criar_topico(
+                        user_client,
+                        chat_obj,
+                        target_id,
+                        nome_topico_alvo,
+                        db,
+                        cache_topicos,
+                        forcar_forum=True,
+                    )
+                else:
+                    nome_topico_alvo = nome_topico or sec_nome
+                    reply_topico = None
 
                 pendentes: List[Tuple[int, Path, str, str]] = []
                 lote_db_pulados: List[tuple] = []
@@ -2158,7 +2267,7 @@ async def executar_tarefa_upload(params: dict, run_id: int):
                             "arquivo": _html.escape(arq.name),
                             "pasta": _html.escape(sec_nome),
                             "subpasta": _html.escape(sec_nome),
-                            "topico": _html.escape(nome_topico or sec_nome),
+                            "topico": _html.escape(nome_topico_alvo or sec_nome),
                             "indice": idx_local,
                             "total": len(arqs),
                             "tamanho": formatar_tamanho(tam),
@@ -2206,7 +2315,7 @@ async def executar_tarefa_upload(params: dict, run_id: int):
                                 tam,
                                 msg_env.id,
                                 reply_topico,
-                                nome_topico or sec_nome,
+                                nome_topico_alvo or sec_nome,
                                 sec_nome,
                                 tag_aula,
                                 seq_global,
@@ -2862,10 +2971,6 @@ async def executar_tarefa_organizar(params: dict, run_id: int):
                 params.get("forum_layout", "list"),
             )
             dest_id = int(dest_chat.id)
-            if not getattr(dest_chat, "is_forum", False):
-                raise RuntimeError(
-                    "O Telegram não ativou o modo Fórum no grupo recém-criado."
-                )
         else:
             res_create = await _executar_com_floodwait(
                 lambda: user_client.invoke(
@@ -2983,6 +3088,7 @@ async def executar_tarefa_organizar(params: dict, run_id: int):
                     nome_topico_limpo,
                     None,
                     cache_topicos_org,
+                    forcar_forum=True,
                 )
                 if eh_forum_dest
                 else None
@@ -3175,6 +3281,7 @@ async def executar_tarefa_organizar(params: dict, run_id: int):
         gc.collect()
         if run_id == state.active_run_id:
             state.upload_status["running"] = False
+            state.upload_status["speed_mb"] = 0.0
             state.upload_status["phase"] = (
                 "cancelado" if cancel_event.is_set() else "concluido"
             )
