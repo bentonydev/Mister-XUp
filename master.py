@@ -1,19 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Telegram Uploader Pro — Backend completo (master.py)
+Telegram Uploader Pro — Backend completo em Pyrogram (master.py)
 Compatível com static/index.html e static/style.css.
 Otimizado para baixo uso de RAM, partições secundárias (NTFS/exFAT) e envio em lotes de 100 no Organizar.
 """
 
 import asyncio
 import gc
-import hashlib
 import html as _html
 import inspect
 import json
 import logging
-import math
 import os
 import re
 import secrets
@@ -27,48 +25,37 @@ from typing import Dict, List, Optional, Tuple
 
 from aiohttp import web
 from PIL import Image
-from telethon import TelegramClient, utils
-from telethon.errors import (
-    FloodWaitError,
-    PasswordHashInvalidError,
-    SessionPasswordNeededError,
+from pyrogram import Client, enums
+from pyrogram.errors import (
+    FloodWait,
+    PasswordHashInvalid,
+    SessionPasswordNeeded,
 )
-from telethon.tl.functions.account import UpdateStatusRequest
-from telethon.tl.functions.channels import (
-    CreateChannelRequest,
-    EditAdminRequest,
-    InviteToChannelRequest,
-    ToggleForumRequest,
+from pyrogram.raw.functions.account import UpdateStatus
+from pyrogram.raw.functions.channels import (
+    CreateChannel,
+    EditAdmin,
+    InviteToChannel,
+    ToggleForum,
 )
-from telethon.tl.functions.messages import MigrateChatRequest
-from telethon.tl.functions.upload import SaveBigFilePartRequest, SaveFilePartRequest
-from telethon.tl.types import (
-    Channel,
-    Chat,
-    ChatAdminRights,
-    DocumentAttributeFilename,
-    DocumentAttributeSticker,
-    DocumentAttributeVideo,
-    InputFile,
-    InputFileBig,
-    InputStickerSetEmpty,
-)
+from pyrogram.raw.functions.messages import MigrateChat
+from pyrogram.raw.types import ChatAdminRights
 
 try:
-    from telethon.tl.functions.messages import CreateForumTopicRequest, GetForumTopicsRequest
+    from pyrogram.raw.functions.messages import CreateForumTopic, GetForumTopics
 except ImportError:
-    from telethon.tl.functions.channels import CreateForumTopicRequest, GetForumTopicsRequest
+    from pyrogram.raw.functions.channels import CreateForumTopic, GetForumTopics
 
 # ======================== CONFIGURAÇÃO GLOBAL ========================
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
-SESSIONS_DIR = BASE_DIR / "sessoes"
+SESSIONS_DIR = BASE_DIR / "sessoes" / "pyrogram"
 TEMP_DIR = BASE_DIR / "temp_uploader"
 CONFIG_FILE = BASE_DIR / "config.json"
 LOG_FILE = BASE_DIR / "erros.log"
 
-# Mantém o SQLite na pasta pessoal (ext4) para evitar travamentos/locks em NTFS/exFAT
+# Mantém o SQLite na pasta pessoal para evitar travamentos/locks em NTFS/exFAT
 DB_FILE = Path.home() / ".tg_uploader_progresso.db"
 
 SESSIONS_DIR.mkdir(parents=True, exist_ok=True)
@@ -78,13 +65,21 @@ VIDEO_EXTS = {".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v", ".ts", ".flv", ".
 PDF_EXTS = {".pdf"}
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp"}
 
-# Quantidade de mensagens lidas e encaminhadas por bloco no Organizar (limite nativo do Telegram = 100)
 LOTE_ENCAMINHAMENTO_ORG = 100
-# Deixe None para organizar todo o canal em blocos de 100, ou defina 100 para encerrar após 100 novas
 LIMITE_NOVAS_MENSAGENS_ORG: Optional[int] = None
 
-FORUM_USES_PEER = "peer" in inspect.signature(GetForumTopicsRequest.__init__).parameters
-CREATE_TOPIC_USES_PEER = "peer" in inspect.signature(CreateForumTopicRequest.__init__).parameters
+FORUM_USES_PEER = "peer" in inspect.signature(GetForumTopics.__init__).parameters
+CREATE_TOPIC_USES_PEER = "peer" in inspect.signature(CreateForumTopic.__init__).parameters
+
+CHANNEL_LIKE_TYPES = tuple(
+    t
+    for t in (
+        getattr(enums.ChatType, "CHANNEL", None),
+        getattr(enums.ChatType, "SUPERGROUP", None),
+        getattr(enums.ChatType, "FORUM", None),
+    )
+    if t is not None
+)
 
 SPEED_PROFILES = {
     "seguro": {"connections": 2, "delay": 2.2, "batch": 12, "batch_pause": 6.0},
@@ -148,6 +143,47 @@ logging.basicConfig(
 # ======================== UTILITÁRIOS ========================
 
 
+class _NamedBinaryStream:
+    """Wrapper de arquivo binário com .name gravável sem mutar _io.BufferedReader."""
+
+    def __init__(self, fp, name: str):
+        self._fp = fp
+        self._name = str(name)
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @name.setter
+    def name(self, value: str):
+        self._name = str(value)
+
+    def read(self, size: int = -1):
+        return self._fp.read(size)
+
+    def seek(self, offset: int, whence: int = 0):
+        return self._fp.seek(offset, whence)
+
+    def tell(self):
+        return self._fp.tell()
+
+    def readable(self):
+        return True
+
+    def seekable(self):
+        return self._fp.seekable()
+
+    def close(self):
+        return self._fp.close()
+
+    def __enter__(self):
+        self._fp.__enter__()
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        return self._fp.__exit__(exc_type, exc_val, exc_tb)
+
+
 def natural_sort_key(texto: str):
     return [
         int(tok) if tok.isdigit() else tok.lower()
@@ -200,15 +236,41 @@ def eh_pdf_ou_mp4_path(caminho: str) -> bool:
     return Path(caminho or "").suffix.lower() in {".pdf", ".mp4"}
 
 
+def _extrair_info_midia_pyro(msg) -> Optional[dict]:
+    if not msg or getattr(msg, "sticker", None):
+        return None
+    for attr in ("video", "document", "audio", "photo", "animation", "voice", "video_note"):
+        media_obj = getattr(msg, attr, None)
+        if media_obj:
+            file_name = getattr(media_obj, "file_name", None)
+            file_size = int(getattr(media_obj, "file_size", 0) or 0)
+            mime_type = (getattr(media_obj, "mime_type", "") or "").lower()
+            ext = Path(file_name).suffix.lower() if file_name else ""
+            if not ext:
+                if attr == "photo":
+                    ext = ".jpg"
+                elif attr == "video" or mime_type == "video/mp4":
+                    ext = ".mp4"
+                elif mime_type == "application/pdf":
+                    ext = ".pdf"
+            return {
+                "kind": attr,
+                "name": file_name,
+                "size": file_size,
+                "mime": mime_type,
+                "ext": ext,
+            }
+    return None
+
+
 def eh_pdf_ou_mp4_msg(msg) -> bool:
-    f = getattr(msg, "file", None)
-    if not f:
+    info = _extrair_info_midia_pyro(msg)
+    if not info:
         return False
-    ext = (getattr(f, "ext", "") or "").lower()
-    if not ext and getattr(f, "name", None):
-        ext = Path(f.name).suffix.lower()
-    mime = (getattr(f, "mime_type", "") or "").lower()
-    return ext in {".pdf", ".mp4"} or mime in {"application/pdf", "video/mp4"}
+    return info["ext"] in {".pdf", ".mp4"} or info["mime"] in {
+        "application/pdf",
+        "video/mp4",
+    }
 
 
 def _aplicar_bloco_html(texto: str, fmt: str = "none") -> str:
@@ -276,12 +338,56 @@ def criar_status_limpo(phase: str = "idle") -> dict:
     }
 
 
-def _link_mensagem(entity, msg_id: int) -> str:
-    uname = getattr(entity, "username", None)
+def _link_mensagem(chat_obj, msg_id: int) -> str:
+    uname = getattr(chat_obj, "username", None)
     if uname:
         return f"https://t.me/{uname}/{msg_id}"
-    raw_id = getattr(entity, "id", 0)
-    return f"https://t.me/c/{raw_id}/{msg_id}"
+    cid = str(getattr(chat_obj, "id", 0))
+    if cid.startswith("-100"):
+        cid = cid[4:]
+    elif cid.startswith("-"):
+        cid = cid[1:]
+    return f"https://t.me/c/{cid}/{msg_id}"
+
+
+def _thread_kwargs(method, topic_id: Optional[int]) -> dict:
+    if topic_id is None:
+        return {}
+    sig = inspect.signature(method).parameters
+    if "message_thread_id" in sig:
+        return {"message_thread_id": int(topic_id)}
+    if "reply_to_message_id" in sig:
+        return {"reply_to_message_id": int(topic_id)}
+    return {}
+
+
+def _chat_id_from_raw(raw_chat) -> int:
+    cid = int(getattr(raw_chat, "id", 0))
+    cls_name = type(raw_chat).__name__.lower()
+    if "channel" in cls_name:
+        return int(f"-100{cid}")
+    return -cid if cid > 0 else cid
+
+
+def _build_pyro_client(
+    session_name: str,
+    api_id: int,
+    api_hash: str,
+    bot_token: Optional[str] = None,
+    parallel_conns: int = 2,
+    in_memory: bool = False,
+) -> Client:
+    kwargs = {
+        "name": session_name,
+        "api_id": int(api_id),
+        "api_hash": str(api_hash),
+        "workdir": str(SESSIONS_DIR),
+        "no_updates": True,
+        "in_memory": in_memory,
+    }
+    if bot_token:
+        kwargs["bot_token"] = str(bot_token)
+    return Client(**kwargs)
 
 
 # ======================== CONFIGURAÇÃO JSON ========================
@@ -295,6 +401,7 @@ def carregar_config() -> dict:
         "ghost_mode": True,
         "use_progress_db": True,
         "enable_tables": True,
+        "enable_topics": True,
         "tag_style": "letras000",
         "tag_prefix": "AA",
         "pin_general_table": True,
@@ -483,20 +590,20 @@ class ProgressDB:
 
 
 class GhostManager:
-    def __init__(self, client: TelegramClient, enabled: bool = True):
+    def __init__(self, client: Client, enabled: bool = True):
         self.client = client
         self.enabled = enabled
         self._last_ts = 0.0
 
     async def forcar_offline(self):
-        if not self.enabled or not self.client.is_connected():
+        if not self.enabled or not getattr(self.client, "is_connected", False):
             return
         agora = time.monotonic()
         if agora - self._last_ts < 4.0:
             return
         self._last_ts = agora
         try:
-            await asyncio.wait_for(self.client(UpdateStatusRequest(offline=True)), timeout=4.0)
+            await asyncio.wait_for(self.client.invoke(UpdateStatus(offline=True)), timeout=4.0)
         except Exception:
             pass
 
@@ -522,153 +629,27 @@ class AntiBanManager:
             await asyncio.sleep(min(0.25, max(0.0, fim - time.monotonic())))
 
 
-# ======================== FAST TELETHON (POOL COM TIMEOUT) ========================
+# ======================== POOL DE ENVIO PYROGRAM ========================
 
 
-class FastSenderPool:
-    def __init__(self, client: TelegramClient, connection_count: int = 4):
-        self.client = client
-        self.connection_count = max(1, min(8, int(connection_count)))
-        self.senders: list = []
-        self.disabled = self.connection_count <= 1
-        self._init_lock = asyncio.Lock()
+class PyrogramWorkerPool:
+    """
+    Gerencia trabalhadores Pyrogram (bots em rotação + conta principal)
+    com fallback automático para a conta principal caso algum bot falhe.
+    """
 
-    async def _criar_sender(self):
-        dc_id = self.client.session.dc_id
-        return await self.client._create_exported_sender(dc_id)
+    def __init__(self, workers: List[dict]):
+        self.workers = workers
+        self.bot_workers = [w for w in workers if w["is_bot"]]
+        self.user_worker = next(w for w in workers if not w["is_bot"])
+        self._rot_idx = 0
 
-    async def ensure_ready(self) -> bool:
-        if self.disabled or self.connection_count <= 1:
-            return False
-        async with self._init_lock:
-            if len(self.senders) == self.connection_count:
-                return True
-            try:
-                faltantes = self.connection_count - len(self.senders)
-                novos = await asyncio.wait_for(
-                    asyncio.gather(*(self._criar_sender() for _ in range(faltantes))),
-                    timeout=15.0,
-                )
-                self.senders.extend(novos)
-                return True
-            except Exception as e:
-                logging.warning(f"FastSenderPool fallback: {e}")
-                state.log(
-                    "FastTelethon demorou para responder; alternando para envio padrão (128 KB).",
-                    "warn",
-                )
-                self.disabled = True
-                await self.disconnect_all()
-                return False
-
-    async def upload_file_parallel(
-        self,
-        arquivo: Path,
-        cancel_event: asyncio.Event,
-        progress_callback=None,
-    ):
-        file_size = arquivo.stat().st_size
-        if file_size < 1024 * 1024 or not await self.ensure_ready():
-            return await self.client.upload_file(
-                str(arquivo), part_size_kb=128, progress_callback=progress_callback
-            )
-
-        part_size = 512 * 1024
-        part_count = (file_size + part_size - 1) // part_size
-        is_big = file_size > 10 * 1024 * 1024
-        file_id = secrets.randbits(63)
-        hash_md5 = hashlib.md5() if not is_big else None
-
-        queue: asyncio.Queue = asyncio.Queue(maxsize=self.connection_count * 2)
-        enviados = 0
-        lock_prog = asyncio.Lock()
-        erro_worker: List[Exception] = []
-
-        async def leitor():
-            with open(arquivo, "rb") as fp:
-                idx = 0
-                while True:
-                    if cancel_event.is_set() or erro_worker:
-                        break
-                    chunk = fp.read(part_size)
-                    if not chunk:
-                        break
-                    if hash_md5 is not None:
-                        hash_md5.update(chunk)
-                    await queue.put((idx, chunk))
-                    idx += 1
-            for _ in self.senders:
-                await queue.put(None)
-
-        async def worker(sender):
-            nonlocal enviados
-            while True:
-                item = await queue.get()
-                if item is None:
-                    queue.task_done()
-                    break
-                idx, chunk = item
-                try:
-                    if cancel_event.is_set():
-                        raise asyncio.CancelledError()
-                    req = (
-                        SaveBigFilePartRequest(file_id, idx, part_count, chunk)
-                        if is_big
-                        else SaveFilePartRequest(file_id, idx, chunk)
-                    )
-                    for tent in range(4):
-                        try:
-                            await asyncio.wait_for(sender.send(req), timeout=30.0)
-                            break
-                        except FloodWaitError as fe:
-                            await asyncio.sleep(fe.seconds + 1)
-                        except Exception:
-                            if tent == 3:
-                                raise
-                            await asyncio.sleep(1.5)
-
-                    async with lock_prog:
-                        enviados += len(chunk)
-                        if progress_callback:
-                            res = progress_callback(min(enviados, file_size), file_size)
-                            if inspect.isawaitable(res):
-                                await res
-                except Exception as exc:
-                    erro_worker.append(exc)
-                finally:
-                    queue.task_done()
-
-        try:
-            await asyncio.gather(leitor(), *(worker(s) for s in self.senders))
-        except Exception:
-            await self.disconnect_all()
-            self.disabled = True
-            raise
-
-        if cancel_event.is_set():
-            raise asyncio.CancelledError()
-        if erro_worker:
-            self.disabled = True
-            await self.disconnect_all()
-            state.log(
-                f"Falha no FastTelethon ({erro_worker[0]}). Reenviando no modo padrão (128 KB)...",
-                "warn",
-            )
-            return await self.client.upload_file(
-                str(arquivo), part_size_kb=128, progress_callback=progress_callback
-            )
-
-        if is_big:
-            return InputFileBig(file_id, part_count, arquivo.name)
-        return InputFile(file_id, part_count, arquivo.name, hash_md5.hexdigest())
-
-    async def disconnect_all(self):
-        for s in self.senders:
-            try:
-                await asyncio.wait_for(s.disconnect(), timeout=2.0)
-            except Exception:
-                pass
-        self.senders.clear()
+    def escolher_worker(self, file_size: int, limite_bot_bytes: int) -> dict:
+        if self.bot_workers and file_size <= limite_bot_bytes:
+            w = self.bot_workers[self._rot_idx % len(self.bot_workers)]
+            self._rot_idx += 1
+            return w
+        return self.user_worker
 
 
 # ======================== METADADOS DE VÍDEO, THUMB & FIGURINHA ========================
@@ -709,6 +690,17 @@ def inspecionar_video(caminho: Path) -> dict:
     return info
 
 
+def _imagem_valida(caminho: Optional[Path]) -> bool:
+    if not caminho or not caminho.is_file() or caminho.stat().st_size <= 0:
+        return False
+    try:
+        with Image.open(caminho) as im:
+            im.verify()
+        return True
+    except Exception:
+        return False
+
+
 def extrair_frame_video(video_path: Path, segundo: int, destino: Path) -> Optional[Path]:
     if not shutil.which("ffmpeg"):
         return None
@@ -734,11 +726,9 @@ def extrair_frame_video(video_path: Path, segundo: int, destino: Path) -> Option
             timeout=15,
             check=False,
         )
-        if destino.is_file() and destino.stat().st_size > 0:
-            return destino
+        return destino if _imagem_valida(destino) else None
     except Exception:
-        pass
-    return None
+        return None
 
 
 def preparar_imagem_thumb(origem: Path, destino: Path) -> Optional[Path]:
@@ -747,7 +737,7 @@ def preparar_imagem_thumb(origem: Path, destino: Path) -> Optional[Path]:
             im = im.convert("RGB")
             im.thumbnail((320, 320))
             im.save(destino, "JPEG", quality=85)
-        return destino if destino.is_file() else None
+        return destino if _imagem_valida(destino) else None
     except Exception:
         return None
 
@@ -792,10 +782,12 @@ class AppState:
         self.encoder = detectar_encoder()
         self.tokens: set = set()
         self.ws_clients: set = set()
+        self._bg_tasks: set = set()
         self.logs: List[dict] = []
-        self.user_client: Optional[TelegramClient] = None
-        self.pending_auth_client: Optional[TelegramClient] = None
+        self.user_client: Optional[Client] = None
+        self.pending_auth_client: Optional[Client] = None
         self.pending_phone: str = ""
+        self.pending_phone_code_hash: str = ""
         self.ghost: Optional[GhostManager] = None
         self.account_info: Optional[dict] = None
         self.upload_task: Optional[asyncio.Task] = None
@@ -804,18 +796,30 @@ class AppState:
         self.upload_status = criar_status_limpo("idle")
         self._last_status_emit = 0.0
 
+    def _schedule_bg(self, coro):
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            coro.close()
+            return
+        task = loop.create_task(coro)
+        self._bg_tasks.add(task)
+        task.add_done_callback(self._bg_tasks.discard)
+
     def emit(self, ev_type: str, data, force: bool = False):
         if ev_type == "status" and not force:
             agora = time.monotonic()
             if agora - self._last_status_emit < 0.25:
                 return
             self._last_status_emit = agora
+        if not self.ws_clients:
+            return
         payload = json.dumps({"type": ev_type, "data": data}, ensure_ascii=False)
         for ws in list(self.ws_clients):
             if ws.closed:
                 self.ws_clients.discard(ws)
                 continue
-            asyncio.create_task(self._safe_ws_send(ws, payload))
+            self._schedule_bg(self._safe_ws_send(ws, payload))
 
     async def _safe_ws_send(self, ws: web.WebSocketResponse, payload: str):
         try:
@@ -830,10 +834,17 @@ class AppState:
             self.logs = self.logs[-150:]
         self.emit("log", item, force=True)
 
-    async def garantir_user_client(self) -> TelegramClient:
-        if self.user_client and self.user_client.is_connected():
-            if await self.user_client.is_user_authorized():
+    async def garantir_user_client(self, parallel_conns: int = 2) -> Client:
+        if self.user_client and getattr(self.user_client, "is_connected", False):
+            try:
+                await asyncio.wait_for(self.user_client.get_me(), timeout=10.0)
                 return self.user_client
+            except Exception:
+                try:
+                    await self.user_client.stop()
+                except Exception:
+                    pass
+                self.user_client = None
 
         api_id = self.cfg.get("api_id")
         api_hash = self.cfg.get("api_hash")
@@ -841,29 +852,26 @@ class AppState:
         if not api_id or not api_hash:
             raise RuntimeError("Conta Telegram não configurada.")
 
-        session_path = str(SESSIONS_DIR / session_name)
-        if self.user_client is None:
-            self.user_client = TelegramClient(
-                session_path,
-                int(api_id),
-                str(api_hash),
-                flood_sleep_threshold=30,
-                connection_retries=5,
-                retry_delay=2,
-                auto_reconnect=True,
+        session_file = SESSIONS_DIR / f"{session_name}.session"
+        if not session_file.is_file():
+            raise RuntimeError(
+                "Sessão Pyrogram não encontrada. Faça login novamente na aba Conta."
             )
-        if not self.user_client.is_connected():
-            await asyncio.wait_for(self.user_client.connect(), timeout=20.0)
-        if not await self.user_client.is_user_authorized():
-            raise RuntimeError("Sessão do Telegram não autorizada. Faça login novamente.")
 
+        self.user_client = _build_pyro_client(
+            session_name=session_name,
+            api_id=int(api_id),
+            api_hash=str(api_hash),
+            parallel_conns=parallel_conns,
+        )
+        await asyncio.wait_for(self.user_client.start(), timeout=25.0)
         self.ghost = GhostManager(self.user_client, bool(self.cfg.get("ghost_mode", True)))
         return self.user_client
 
     async def atualizar_diagnostico_conta(self) -> Optional[dict]:
         client = await self.garantir_user_client()
         me = await asyncio.wait_for(client.get_me(), timeout=15.0)
-        is_premium = bool(getattr(me, "premium", False))
+        is_premium = bool(getattr(me, "is_premium", False))
         nome = " ".join(x for x in [me.first_name, me.last_name] if x).strip() or "Usuário"
         username = f"@{me.username}" if me.username else f"ID {me.id}"
         self.account_info = {
@@ -881,10 +889,9 @@ state = AppState()
 # ======================== SCANNER LOCAL E TAGS ========================
 
 
-def escanear_por_topicos(raiz: Path, modo: str = "subpastas") -> List[Tuple[Optional[str], List[Tuple[str, List[Path]]]]]:
-    """
-    Retorna lista de (nome_topico, [(nome_secao, [Path, ...]), ...]) em ordem natural crescente.
-    """
+def escanear_por_topicos(
+    raiz: Path, modo: str = "subpastas"
+) -> List[Tuple[Optional[str], List[Tuple[str, List[Path]]]]]:
     if not raiz.is_dir():
         raise FileNotFoundError(f"Pasta não encontrada: {raiz}")
 
@@ -907,17 +914,17 @@ def escanear_por_topicos(raiz: Path, modo: str = "subpastas") -> List[Tuple[Opti
 
     plano: List[Tuple[Optional[str], List[Tuple[str, List[Path]]]]] = []
 
-    # Arquivos diretamente soltos na raiz
     soltos = [
-        p for p in sorted(raiz.iterdir(), key=lambda x: natural_sort_key(x.name))
+        p
+        for p in sorted(raiz.iterdir(), key=lambda x: natural_sort_key(x.name))
         if p.is_file() and not p.name.startswith(".")
     ]
     if soltos:
         plano.append((None, [(raiz.name or "Geral", soltos)]))
 
-    # Subpastas de 1º nível = Tópicos
     subdirs = [
-        p for p in sorted(raiz.iterdir(), key=lambda x: natural_sort_key(x.name))
+        p
+        for p in sorted(raiz.iterdir(), key=lambda x: natural_sort_key(x.name))
         if p.is_dir() and not p.name.startswith(".")
     ]
     for top_dir in subdirs:
@@ -932,7 +939,11 @@ def escanear_por_topicos(raiz: Path, modo: str = "subpastas") -> List[Tuple[Opti
             if not arqs:
                 continue
             rel_sub = str(Path(dirpath).relative_to(top_dir))
-            sec_nome = top_dir.name if rel_sub == "." else rel_sub.replace("\\", " / ").replace("/", " / ")
+            sec_nome = (
+                top_dir.name
+                if rel_sub == "."
+                else rel_sub.replace("\\", " / ").replace("/", " / ")
+            )
             secoes_top.append((sec_nome, arqs))
         if secoes_top:
             plano.append((top_dir.name, secoes_top))
@@ -940,7 +951,9 @@ def escanear_por_topicos(raiz: Path, modo: str = "subpastas") -> List[Tuple[Opti
     return plano
 
 
-def _gerar_tag_por_indice(idx: int, style: str, prefix: str, mod_idx: int = 1, aula_idx: int = 1) -> str:
+def _gerar_tag_por_indice(
+    idx: int, style: str, prefix: str, mod_idx: int = 1, aula_idx: int = 1
+) -> str:
     pref = (prefix or "AA").strip().upper()
     if style == "prefixo_num":
         clean = re.sub(r"[^A-Z0-9_]", "", pref) or "A"
@@ -954,7 +967,9 @@ def _gerar_tag_por_indice(idx: int, style: str, prefix: str, mod_idx: int = 1, a
     return f"#{chr(65 + resto // 26)}{chr(65 + resto % 26)}{bloco:03d}"
 
 
-def _gerar_mapa_tags(plano_topicos, raiz: Path, tag_style: str, tag_prefix: str) -> Dict[str, str]:
+def _gerar_mapa_tags(
+    plano_topicos, raiz: Path, tag_style: str, tag_prefix: str
+) -> Dict[str, str]:
     mapa: Dict[str, str] = {}
     global_idx = 0
     mod_idx = 0
@@ -963,7 +978,9 @@ def _gerar_mapa_tags(plano_topicos, raiz: Path, tag_style: str, tag_prefix: str)
             mod_idx += 1
             for aula_idx, arq in enumerate(arqs, start=1):
                 rel = str(arq.relative_to(raiz))
-                mapa[rel] = _gerar_tag_por_indice(global_idx, tag_style, tag_prefix, mod_idx, aula_idx)
+                mapa[rel] = _gerar_tag_por_indice(
+                    global_idx, tag_style, tag_prefix, mod_idx, aula_idx
+                )
                 global_idx += 1
     return mapa
 
@@ -971,20 +988,20 @@ def _gerar_mapa_tags(plano_topicos, raiz: Path, tag_style: str, tag_prefix: str)
 # ======================== TÓPICOS E SCANNER REMOTO ========================
 
 
-async def listar_topicos_forum(user_client: TelegramClient, entity) -> List[dict]:
-    if not (isinstance(entity, Channel) and getattr(entity, "forum", False)):
+async def listar_topicos_forum(user_client: Client, chat_obj) -> List[dict]:
+    if not getattr(chat_obj, "is_forum", False):
         return []
 
-    input_ent = await user_client.get_input_entity(entity)
-    kw = {"peer": input_ent} if FORUM_USES_PEER else {"channel": input_ent}
+    peer = await user_client.resolve_peer(chat_obj.id)
+    kw = {"peer": peer} if FORUM_USES_PEER else {"channel": peer}
     topicos: List[dict] = []
 
     try:
         res = await asyncio.wait_for(
-            user_client(
-                GetForumTopicsRequest(
+            user_client.invoke(
+                GetForumTopics(
                     **kw,
-                    offset_date=None,
+                    offset_date=0,
                     offset_id=0,
                     offset_topic=0,
                     limit=100,
@@ -1006,8 +1023,8 @@ async def listar_topicos_forum(user_client: TelegramClient, entity) -> List[dict
 
 
 async def obter_ou_criar_topico(
-    user_client: TelegramClient,
-    entity,
+    user_client: Client,
+    chat_obj,
     dest_id: int,
     nome_topico: Optional[str],
     db: Optional[ProgressDB],
@@ -1026,7 +1043,7 @@ async def obter_ou_criar_topico(
             cache_topicos[chave] = salvo
             return salvo
 
-    existentes = await listar_topicos_forum(user_client, entity)
+    existentes = await listar_topicos_forum(user_client, chat_obj)
     for t in existentes:
         tk = _texto_canonico(t["title"])
         cache_topicos[tk] = t["id"]
@@ -1035,10 +1052,9 @@ async def obter_ou_criar_topico(
                 db.salvar_topico(dest_id, nome_topico, t["id"])
             return t["id"]
 
-    # Cria o tópico se não existir
-    input_ent = await user_client.get_input_entity(entity)
-    kw = {"peer": input_ent} if CREATE_TOPIC_USES_PEER else {"channel": input_ent}
-    res = await user_client(CreateForumTopicRequest(**kw, title=nome_topico[:128]))
+    peer = await user_client.resolve_peer(chat_obj.id)
+    kw = {"peer": peer} if CREATE_TOPIC_USES_PEER else {"channel": peer}
+    res = await user_client.invoke(CreateForumTopic(**kw, title=nome_topico[:128]))
 
     novo_id = None
     for upd in getattr(res, "updates", []):
@@ -1047,7 +1063,7 @@ async def obter_ou_criar_topico(
             novo_id = int(msg.id)
             break
     if novo_id is None:
-        for t in await listar_topicos_forum(user_client, entity):
+        for t in await listar_topicos_forum(user_client, chat_obj):
             if _texto_canonico(t["title"]) == chave:
                 novo_id = t["id"]
                 break
@@ -1061,19 +1077,14 @@ async def obter_ou_criar_topico(
 
 
 async def escanear_arquivos_no_destino(
-    user_client: TelegramClient,
+    user_client: Client,
     dest_id: int,
     raiz: Path,
     modo: str,
     max_messages: Optional[int] = None,
 ) -> dict:
-    """
-    Scanner completo do destino (funciona mesmo sem DB ativo).
-    Identifica arquivos já enviados por nome exato, nome canônico, tamanho exato + categoria
-    ou nome canônico contido na legenda da mensagem.
-    """
-    entity = await user_client.get_entity(dest_id)
-    eh_forum = bool(isinstance(entity, Channel) and getattr(entity, "forum", False))
+    chat_obj = await user_client.get_chat(dest_id)
+    eh_forum = bool(getattr(chat_obj, "is_forum", False))
     validar_por_topico = eh_forum and modo == "subpastas"
 
     plano = escanear_por_topicos(raiz, modo)
@@ -1087,7 +1098,7 @@ async def escanear_arquivos_no_destino(
     mapa_topicos: Dict[int, str] = {}
     titulos_tg: List[str] = []
     if validar_por_topico:
-        for t in await listar_topicos_forum(user_client, entity):
+        for t in await listar_topicos_forum(user_client, chat_obj):
             mapa_topicos[t["id"]] = _texto_canonico(t["title"])
             titulos_tg.append(f"{t['title']} (ID {t['id']})")
         if titulos_tg:
@@ -1113,24 +1124,25 @@ async def escanear_arquivos_no_destino(
     midias_encontradas = 0
 
     state.upload_status["phase"] = "pré-scanner do destino"
-    state.upload_status["current_file"] = f"Verificando: {getattr(entity, 'title', dest_id)}"
+    state.upload_status["current_file"] = f"Verificando: {getattr(chat_obj, 'title', dest_id)}"
     state.emit("status", state.upload_status, force=True)
 
     def _resolver_chave_topico_msg(msg) -> Tuple[str, Optional[int]]:
         if not validar_por_topico:
             return "__all__", None
-        rt = getattr(msg, "reply_to", None)
-        if rt:
-            top_id = getattr(rt, "reply_to_top_id", None)
-            msg_ref = getattr(rt, "reply_to_msg_id", None)
-            if top_id in mapa_topicos:
-                return mapa_topicos[top_id], top_id
-            if msg_ref in mapa_topicos:
-                return mapa_topicos[msg_ref], msg_ref
+        top_id = getattr(msg, "message_thread_id", None) or getattr(
+            msg, "reply_to_top_message_id", None
+        )
+        msg_ref = getattr(msg, "reply_to_message_id", None)
+        if top_id in mapa_topicos:
+            return mapa_topicos[top_id], top_id
+        if msg_ref in mapa_topicos:
+            return mapa_topicos[msg_ref], msg_ref
         return "__general__", 1
 
     try:
-        async for msg in user_client.iter_messages(entity, limit=max_messages):
+        hist_kwargs = {"limit": max_messages} if max_messages is not None else {}
+        async for msg in user_client.get_chat_history(chat_obj.id, **hist_kwargs):
             scanned_messages += 1
             if scanned_messages % 40 == 0:
                 state.upload_status["current_file"] = (
@@ -1139,25 +1151,21 @@ async def escanear_arquivos_no_destino(
                 state.emit("status", state.upload_status)
                 await asyncio.sleep(0.02)
 
-            if not msg.media or getattr(msg, "sticker", None):
-                continue
-
-            f = getattr(msg, "file", None)
-            if not f:
+            minfo = _extrair_info_midia_pyro(msg)
+            if not minfo:
                 continue
 
             midias_encontradas += 1
             topic_key, topic_id_msg = _resolver_chave_topico_msg(msg)
-            f_size = int(getattr(f, "size", 0) or 0)
+            f_size = minfo["size"]
             info_remota = {
                 "msg_id": msg.id,
                 "size": f_size,
                 "topic_id": topic_id_msg,
             }
 
-            raw_name = getattr(f, "name", None)
-            ext_remota = Path(raw_name).suffix if raw_name else (getattr(f, "ext", "") or "")
-            cat = _categoria_ext(ext_remota)
+            raw_name = minfo["name"]
+            cat = _categoria_ext(minfo["ext"])
 
             if raw_name:
                 norm_full, _, canon_stem = _normalizar_nome_arquivo(raw_name)
@@ -1171,15 +1179,17 @@ async def escanear_arquivos_no_destino(
                 tamanhos_remotos.setdefault((topic_key, f_size, cat), info_remota)
                 global_tamanhos.setdefault((f_size, cat), info_remota)
 
-            legenda_canon = _texto_canonico(msg.message or "")
+            legenda_txt = getattr(msg, "caption", None) or getattr(msg, "text", None) or ""
+            legenda_canon = _texto_canonico(legenda_txt)
             if len(legenda_canon) >= 6:
                 legendas_por_topico.setdefault((topic_key, cat), []).append(
                     (legenda_canon, info_remota)
                 )
                 global_legendas.setdefault(cat, []).append((legenda_canon, info_remota))
-    except FloodWaitError as e:
+    except FloodWait as e:
+        wait_s = int(getattr(e, "value", 5) or 5)
         state.log(
-            f"FloodWait ({e.seconds}s) no scanner do destino. Resultado parcial retornado.",
+            f"FloodWait ({wait_s}s) no scanner do destino. Resultado parcial retornado.",
             "warn",
         )
     finally:
@@ -1286,7 +1296,7 @@ async def escanear_arquivos_no_destino(
             )
 
     return {
-        "dest_name": getattr(entity, "title", str(dest_id)),
+        "dest_name": getattr(chat_obj, "title", str(dest_id)),
         "scanned_messages": scanned_messages,
         "media_messages": midias_encontradas,
         "topics_detected": len(mapa_topicos),
@@ -1304,28 +1314,24 @@ async def escanear_arquivos_no_destino(
 
 
 async def conectar_bots_ativos(
-    cfg: dict, cancel_event: asyncio.Event
-) -> List[Tuple[dict, TelegramClient]]:
+    cfg: dict, cancel_event: asyncio.Event, parallel_conns: int = 2
+) -> List[Tuple[dict, Client]]:
     ativos = [b for b in cfg.get("bots", []) if b.get("ativo", True)]
-    conectados: List[Tuple[dict, TelegramClient]] = []
+    conectados: List[Tuple[dict, Client]] = []
     for idx, bot_info in enumerate(ativos):
         if cancel_event.is_set():
             raise asyncio.CancelledError()
         state.log(f"Conectando bot '{bot_info['nome']}'...", "info")
         safe_name = re.sub(r"[^a-zA-Z0-9_-]", "_", bot_info["nome"])
-        bot_session = str(SESSIONS_DIR / f"bot_{idx}_{safe_name}")
-        bot_client = TelegramClient(
-            bot_session,
-            int(cfg["api_id"]),
-            str(cfg["api_hash"]),
-            flood_sleep_threshold=30,
-            connection_retries=3,
-            retry_delay=2,
-            auto_reconnect=True,
-            receive_updates=False,
+        bot_client = _build_pyro_client(
+            session_name=f"bot_{idx}_{safe_name}",
+            api_id=int(cfg["api_id"]),
+            api_hash=str(cfg["api_hash"]),
+            bot_token=bot_info["token"],
+            parallel_conns=parallel_conns,
         )
         try:
-            await asyncio.wait_for(bot_client.start(bot_token=bot_info["token"]), timeout=20.0)
+            await asyncio.wait_for(bot_client.start(), timeout=20.0)
             me = await asyncio.wait_for(bot_client.get_me(), timeout=10.0)
             bot_info["username"] = f"@{me.username}"
             conectados.append((bot_info, bot_client))
@@ -1333,45 +1339,38 @@ async def conectar_bots_ativos(
         except asyncio.TimeoutError:
             state.log(f"Timeout (20s) ao conectar bot '{bot_info['nome']}'. Pulando.", "warn")
             try:
-                await asyncio.wait_for(bot_client.disconnect(), timeout=3.0)
+                await asyncio.wait_for(bot_client.stop(), timeout=3.0)
             except Exception:
                 pass
         except asyncio.CancelledError:
-            await bot_client.disconnect()
+            try:
+                await bot_client.stop()
+            except Exception:
+                pass
             raise
         except Exception as e:
             state.log(f"Falha ao conectar bot '{bot_info['nome']}': {e}", "warn")
             try:
-                await asyncio.wait_for(bot_client.disconnect(), timeout=3.0)
+                await asyncio.wait_for(bot_client.stop(), timeout=3.0)
             except Exception:
                 pass
     salvar_config(cfg)
     return conectados
 
 
-async def resolver_entidade_para_bot(
-    user_client: TelegramClient,
-    user_entity,
+async def resolver_chat_para_bot(
+    user_client: Client,
+    user_chat,
     bot_info: dict,
-    bot_client: TelegramClient,
+    bot_client: Client,
     target_id: int,
     eh_forum: bool,
 ):
-    real_id, peer_cls = utils.resolve_id(target_id)
-
     async def tentar():
-        try:
-            return await asyncio.wait_for(bot_client.get_entity(target_id), timeout=8.0)
-        except Exception:
-            return await asyncio.wait_for(bot_client.get_entity(peer_cls(real_id)), timeout=8.0)
+        await asyncio.wait_for(bot_client.resolve_peer(target_id), timeout=8.0)
+        return await asyncio.wait_for(bot_client.get_chat(target_id), timeout=8.0)
 
     try:
-        return await tentar()
-    except Exception:
-        pass
-
-    try:
-        await asyncio.wait_for(bot_client.catch_up(), timeout=5.0)
         return await tentar()
     except Exception:
         pass
@@ -1379,18 +1378,15 @@ async def resolver_entidade_para_bot(
     username = bot_info.get("username", "")
     try:
         ping_txt = f". {username}".strip()
+        tkw = _thread_kwargs(user_client.send_message, 1 if eh_forum else None)
         ping_msg = await asyncio.wait_for(
-            user_client.send_message(user_entity, ping_txt, reply_to=1 if eh_forum else None),
+            user_client.send_message(user_chat.id, ping_txt, **tkw),
             timeout=10.0,
         )
         await asyncio.sleep(1.2)
         try:
-            await asyncio.wait_for(bot_client.catch_up(), timeout=5.0)
-        except Exception:
-            pass
-        try:
             await asyncio.wait_for(
-                user_client.delete_messages(user_entity, [ping_msg.id]), timeout=8.0
+                user_client.delete_messages(user_chat.id, [ping_msg.id]), timeout=8.0
             )
         except Exception:
             pass
@@ -1400,18 +1396,20 @@ async def resolver_entidade_para_bot(
 
 
 async def _promover_bots_no_destino(
-    user_client: TelegramClient,
-    entity,
-    bots_conectados: List[Tuple[dict, TelegramClient]],
+    user_client: Client,
+    chat_obj,
+    bots_conectados: List[Tuple[dict, Client]],
     cancel_event: asyncio.Event,
 ):
-    if not isinstance(entity, Channel):
+    if getattr(chat_obj, "type", None) not in CHANNEL_LIKE_TYPES:
         return
+
+    peer_channel = await user_client.resolve_peer(chat_obj.id)
     direitos = ChatAdminRights(
         post_messages=True,
         edit_messages=True,
         delete_messages=True,
-        manage_topics=bool(getattr(entity, "forum", False)),
+        manage_topics=bool(getattr(chat_obj, "is_forum", False)),
         pin_messages=True,
     )
     for b_info, _ in bots_conectados:
@@ -1421,91 +1419,138 @@ async def _promover_bots_no_destino(
         if not uname:
             continue
         try:
-            bot_user = await user_client.get_input_entity(uname)
+            bot_user = await user_client.resolve_peer(uname)
             try:
-                await user_client(InviteToChannelRequest(entity, [bot_user]))
+                await user_client.invoke(
+                    InviteToChannel(channel=peer_channel, users=[bot_user])
+                )
             except Exception:
                 pass
-            await user_client(EditAdminRequest(entity, bot_user, direitos, "Uploader"))
+            await user_client.invoke(
+                EditAdmin(
+                    channel=peer_channel,
+                    user_id=bot_user,
+                    admin_rights=direitos,
+                    rank="Uploader",
+                )
+            )
             state.log(f"Bot {uname} promovido a admin no destino.", "ok")
         except Exception as e:
             state.log(f"Aviso ao promover {uname}: {e}", "warn")
-        
+
+
 async def _toggle_forum_compativel(
-    client_obj: TelegramClient, forum_ent, enabled: bool = True, layout: str = "list"
+    client_obj: Client, chat_id: int, enabled: bool = True, layout: str = "list"
 ):
-    input_forum = await client_obj.get_input_entity(forum_ent)
-    sig_params = inspect.signature(ToggleForumRequest.__init__).parameters
-    kwargs = {"channel": input_forum, "enabled": bool(enabled)}
+    await client_obj.get_chat(chat_id)
+    peer_channel = await client_obj.resolve_peer(chat_id)
+    sig_params = inspect.signature(ToggleForum.__init__).parameters
+    kwargs = {"channel": peer_channel, "enabled": bool(enabled)}
     if "tabs" in sig_params:
         kwargs["tabs"] = layout == "tabs"
     if "sidebar" in sig_params:
         kwargs["sidebar"] = False
-    await client_obj(ToggleForumRequest(**kwargs))
+    await client_obj.invoke(ToggleForum(**kwargs))
+
+
+async def _criar_supergrupo_forum(
+    user_client: Client, titulo: str, desc: str, layout: str
+):
+    res = await user_client.invoke(
+        CreateChannel(title=titulo, about=desc, megagroup=True, broadcast=False)
+    )
+    new_id = _chat_id_from_raw(res.chats[0])
+    await asyncio.sleep(1.2)
+    chat_obj = await user_client.get_chat(new_id)
+    if not getattr(chat_obj, "is_forum", False):
+        await _toggle_forum_compativel(
+            user_client, new_id, enabled=True, layout=layout
+        )
+        await asyncio.sleep(1.2)
+        chat_obj = await user_client.get_chat(new_id)
+    state.log(f"Fórum criado: '{chat_obj.title}'", "ok")
+    state.emit("dialogs_refresh", {})
+    return chat_obj
 
 
 async def _resolver_ou_criar_destino(
-    user_client: TelegramClient,
+    user_client: Client,
     params: dict,
     raiz: Path,
-    bots_conectados: List[Tuple[dict, TelegramClient]],
+    bots_conectados: List[Tuple[dict, Client]],
     forum_layout: str,
     cancel_event: asyncio.Event,
 ):
     dest_mode = params.get("dest_mode", "existing")
+    quer_topicos = bool(
+        params.get("enable_topics")
+        or params.get("convert_existing_forum")
+        or params.get("use_topics")
+        or (dest_mode == "create_forum")
+    )
 
     if dest_mode == "existing":
-        entity = await user_client.get_entity(int(params["dest_id"]))
-        if params.get("convert_existing_forum"):
-            if isinstance(entity, Chat):
-                res = await user_client(MigrateChatRequest(entity.id))
-                entity = res.chats[0]
-            if isinstance(entity, Channel) and not getattr(entity, "forum", False):
-                await _toggle_forum_compativel(
-                    user_client, entity, enabled=True, layout=forum_layout
+        chat_obj = await user_client.get_chat(int(params["dest_id"]))
+        if quer_topicos:
+            ctype = getattr(chat_obj, "type", None)
+            if ctype == enums.ChatType.GROUP:
+                res = await user_client.invoke(MigrateChat(chat_id=abs(int(chat_obj.id))))
+                new_id = _chat_id_from_raw(res.chats[0])
+                chat_obj = await user_client.get_chat(new_id)
+                ctype = getattr(chat_obj, "type", None)
+
+            if ctype == enums.ChatType.CHANNEL:
+                state.log(
+                    f"'{chat_obj.title}' é um Canal (canais não suportam tópicos). "
+                    "Criando um Supergrupo com Tópicos equivalente...",
+                    "warn",
                 )
-                entity = await user_client.get_entity(entity.id)
-                state.log(f"Tópicos ativados em '{entity.title}'.", "ok")
-    elif dest_mode == "create_forum":
+                titulo = (getattr(chat_obj, "title", None) or raiz.name or "Acervo")[:128]
+                desc = (getattr(chat_obj, "description", None) or "Acervo organizado")[:255]
+                chat_obj = await _criar_supergrupo_forum(
+                    user_client, titulo, desc, forum_layout
+                )
+            elif not getattr(chat_obj, "is_forum", False):
+                try:
+                    await _toggle_forum_compativel(
+                        user_client, chat_obj.id, enabled=True, layout=forum_layout
+                    )
+                    chat_obj = await user_client.get_chat(chat_obj.id)
+                    state.log(f"Tópicos ativados em '{chat_obj.title}'.", "ok")
+                except Exception as e:
+                    state.log(
+                        f"Aviso ao ativar tópicos em '{getattr(chat_obj, 'title', chat_obj.id)}': {e}",
+                        "warn",
+                    )
+    elif dest_mode == "create_forum" or quer_topicos:
         titulo = (params.get("new_title") or raiz.name or "Acervo").strip()[:128]
         desc = (params.get("new_desc") or "Acervo organizado automaticamente").strip()[:255]
-        res = await user_client(
-            CreateChannelRequest(title=titulo, about=desc, megagroup=True, broadcast=False)
-        )
-        entity = res.chats[0]
-        await asyncio.sleep(1.0)
-        if not getattr(entity, "forum", False):
-            await _toggle_forum_compativel(
-                user_client, entity, enabled=True, layout=forum_layout
-            )
-            await asyncio.sleep(1.0)
-        entity = await user_client.get_entity(entity.id)
-        state.log(f"Fórum criado: '{entity.title}'", "ok")
-        state.emit("dialogs_refresh", {})
+        chat_obj = await _criar_supergrupo_forum(user_client, titulo, desc, forum_layout)
     else:
         titulo = (params.get("new_title") or raiz.name or "Acervo").strip()[:128]
         desc = (params.get("new_desc") or "Acervo organizado automaticamente").strip()[:255]
-        res = await user_client(
-            CreateChannelRequest(title=titulo, about=desc, broadcast=True, megagroup=False)
+        res = await user_client.invoke(
+            CreateChannel(title=titulo, about=desc, broadcast=True, megagroup=False)
         )
-        entity = res.chats[0]
-        state.log(f"Canal criado: '{entity.title}'", "ok")
+        new_id = _chat_id_from_raw(res.chats[0])
+        chat_obj = await user_client.get_chat(new_id)
+        state.log(f"Canal criado: '{chat_obj.title}'", "ok")
         state.emit("dialogs_refresh", {})
 
     if params.get("promote_bots", True) and bots_conectados:
-        await _promover_bots_no_destino(user_client, entity, bots_conectados, cancel_event)
+        await _promover_bots_no_destino(user_client, chat_obj, bots_conectados, cancel_event)
 
-    target_id = utils.get_peer_id(entity)
-    eh_forum = bool(isinstance(entity, Channel) and getattr(entity, "forum", False))
-    return entity, target_id, eh_forum
+    target_id = int(chat_obj.id)
+    eh_forum = bool(getattr(chat_obj, "is_forum", False))
+    return chat_obj, target_id, eh_forum
 
 
 async def _preparar_workers(
-    user_client: TelegramClient,
-    entity,
+    user_client: Client,
+    chat_obj,
     target_id: int,
     eh_forum: bool,
-    bots_conectados: List[Tuple[dict, TelegramClient]],
+    bots_conectados: List[Tuple[dict, Client]],
     use_bots: bool,
     cancel_event: asyncio.Event,
 ) -> List[dict]:
@@ -1514,15 +1559,15 @@ async def _preparar_workers(
         for b_info, b_client in bots_conectados:
             if cancel_event.is_set():
                 raise asyncio.CancelledError()
-            b_ent = await resolver_entidade_para_bot(
-                user_client, entity, b_info, b_client, target_id, eh_forum
+            b_chat = await resolver_chat_para_bot(
+                user_client, chat_obj, b_info, b_client, target_id, eh_forum
             )
-            if b_ent:
+            if b_chat:
                 workers.append(
                     {
                         "nome": f"Bot:{b_info['nome']}",
                         "client": b_client,
-                        "entity": b_ent,
+                        "chat_id": b_chat.id,
                         "is_bot": True,
                     }
                 )
@@ -1532,7 +1577,7 @@ async def _preparar_workers(
         {
             "nome": "ContaPrincipal",
             "client": user_client,
-            "entity": entity,
+            "chat_id": chat_obj.id,
             "is_bot": False,
         }
     )
@@ -1541,16 +1586,28 @@ async def _preparar_workers(
 
 # ======================== TAREFA DE UPLOAD ========================
 
+_UPLOAD_SEMAPHORE: Optional[asyncio.Semaphore] = None
 
-async def _executar_com_floodwait(coro_factory, cancel_event: asyncio.Event, rotulo: str = "envio"):
+
+def _get_upload_semaphore() -> asyncio.Semaphore:
+    global _UPLOAD_SEMAPHORE
+    if _UPLOAD_SEMAPHORE is None:
+        _UPLOAD_SEMAPHORE = asyncio.Semaphore(2)
+    return _UPLOAD_SEMAPHORE
+
+
+async def _executar_com_floodwait(
+    coro_factory, cancel_event: asyncio.Event, rotulo: str = "envio"
+):
     for tentativa in range(4):
         if cancel_event.is_set():
             raise asyncio.CancelledError()
         try:
             return await coro_factory()
-        except FloodWaitError as e:
-            espera = int(e.seconds) + 2
-            state.log(f"FloodWait ({e.seconds}s) em {rotulo}. Aguardando {espera}s...", "warn")
+        except FloodWait as e:
+            wait_s = int(getattr(e, "value", 5) or 5)
+            espera = wait_s + 2
+            state.log(f"FloodWait ({wait_s}s) em {rotulo}. Aguardando {espera}s...", "warn")
             for _ in range(espera):
                 if cancel_event.is_set():
                     raise asyncio.CancelledError()
@@ -1565,8 +1622,8 @@ async def _executar_com_floodwait(coro_factory, cancel_event: asyncio.Event, rot
 
 
 async def _enviar_figurinha_invisivel(
-    client: TelegramClient,
-    entity,
+    client: Client,
+    chat_id: int,
     preset: dict,
     reply_to: Optional[int],
     cancel_event: asyncio.Event,
@@ -1574,12 +1631,13 @@ async def _enviar_figurinha_invisivel(
     if not preset.get("usar_figurinha_invisivel"):
         return
     modo = preset.get("sticker_modo", "auto")
+    tkw = _thread_kwargs(client.send_sticker, reply_to)
     try:
         if modo == "arquivo" and preset.get("sticker_ref"):
             p = Path(preset["sticker_ref"]).expanduser()
             if p.is_file():
                 await _executar_com_floodwait(
-                    lambda: client.send_file(entity, str(p), reply_to=reply_to),
+                    lambda: client.send_sticker(chat_id, str(p), **tkw),
                     cancel_event,
                     "figurinha",
                 )
@@ -1588,15 +1646,7 @@ async def _enviar_figurinha_invisivel(
             gerar_figurinha_invisivel, int(preset.get("sticker_altura", 120) or 120)
         )
         await _executar_com_floodwait(
-            lambda: client.send_file(
-                entity,
-                str(webp),
-                reply_to=reply_to,
-                attributes=[
-                    DocumentAttributeFilename("sticker.webp"),
-                    DocumentAttributeSticker("", InputStickerSetEmpty()),
-                ],
-            ),
+            lambda: client.send_sticker(chat_id, str(webp), **tkw),
             cancel_event,
             "figurinha invisível",
         )
@@ -1604,18 +1654,99 @@ async def _enviar_figurinha_invisivel(
         state.log(f"Aviso ao enviar figurinha invisível: {e}", "warn")
 
 
+async def _enviar_com_client_especifico(
+    client: Client,
+    chat_id: int,
+    arquivo: Path,
+    eh_video: bool,
+    caption_html: str,
+    reply_to: Optional[int],
+    thumb_path: Optional[Path],
+    vinfo: dict,
+    cb,
+    cancel_event: asyncio.Event,
+):
+    if not arquivo.exists() or not arquivo.is_file():
+        raise FileNotFoundError(f"Arquivo não encontrado: {arquivo}")
+
+    if not getattr(client, "is_connected", False):
+        await asyncio.wait_for(client.start(), timeout=20.0)
+    await asyncio.wait_for(client.resolve_peer(chat_id), timeout=10.0)
+
+    has_thumb = _imagem_valida(thumb_path)
+
+    async def _disparar(usar_thumb: bool, usar_stream: bool):
+        if eh_video:
+            tkw = _thread_kwargs(client.send_video, reply_to)
+            vid_kwargs = {
+                "chat_id": chat_id,
+                "caption": caption_html[:1024] if caption_html else None,
+                "parse_mode": enums.ParseMode.HTML if caption_html else None,
+                "duration": int(vinfo.get("duration") or 0),
+                "width": int(vinfo.get("width") or 1280),
+                "height": int(vinfo.get("height") or 720),
+                "file_name": arquivo.name,
+                "supports_streaming": True,
+                "progress": cb,
+                **tkw,
+            }
+            if usar_thumb and has_thumb:
+                vid_kwargs["thumb"] = str(thumb_path)
+
+            if usar_stream:
+                with open(arquivo, "rb") as raw_fp:
+                    with _NamedBinaryStream(raw_fp, arquivo.name) as stream_fp:
+                        return await client.send_video(video=stream_fp, **vid_kwargs)
+            return await client.send_video(video=str(arquivo), **vid_kwargs)
+
+        tkw = _thread_kwargs(client.send_document, reply_to)
+        doc_kwargs = {
+            "chat_id": chat_id,
+            "caption": caption_html[:1024] if caption_html else None,
+            "parse_mode": enums.ParseMode.HTML if caption_html else None,
+            "file_name": arquivo.name,
+            "force_document": True,
+            "progress": cb,
+            **tkw,
+        }
+        if usar_thumb and has_thumb:
+            doc_kwargs["thumb"] = str(thumb_path)
+
+        if usar_stream:
+            with open(arquivo, "rb") as raw_fp:
+                with _NamedBinaryStream(raw_fp, arquivo.name) as stream_fp:
+                    return await client.send_document(document=stream_fp, **doc_kwargs)
+        return await client.send_document(document=str(arquivo), **doc_kwargs)
+
+    async def _tentativa_segura():
+        try:
+            return await _disparar(usar_thumb=has_thumb, usar_stream=False)
+        except AttributeError as ae:
+            msg_err = str(ae)
+            if "write" in msg_err or "writable" in msg_err:
+                return await _disparar(usar_thumb=False, usar_stream=True)
+            raise
+
+    async with _get_upload_semaphore():
+        return await _executar_com_floodwait(
+            _tentativa_segura,
+            cancel_event,
+            arquivo.name,
+        )
+
+
 async def _upload_unico_arquivo(
     worker: dict,
+    fallback_client: Optional[Client],
+    fallback_chat_id: Optional[int],
     arquivo: Path,
     caption_html: str,
     reply_to: Optional[int],
     thumb_cfg: dict,
-    pool: Optional[FastSenderPool],
     cancel_event: asyncio.Event,
 ):
-    client: TelegramClient = worker["client"]
-    entity = worker["entity"]
-    tamanho = arquivo.stat().st_size
+    client: Client = worker["client"]
+    chat_id: int = worker["chat_id"]
     ext = arquivo.suffix.lower()
     eh_video = ext in VIDEO_EXTS
 
@@ -1639,18 +1770,10 @@ async def _upload_unico_arquivo(
 
     thumb_path: Optional[Path] = None
     temp_thumb_criada: Optional[Path] = None
-    attrs = [DocumentAttributeFilename(arquivo.name)]
+    vinfo = {"duration": 0, "width": 0, "height": 0}
 
     if eh_video:
         vinfo = await asyncio.to_thread(inspecionar_video, arquivo)
-        attrs.append(
-            DocumentAttributeVideo(
-                duration=vinfo["duration"],
-                w=vinfo["width"] or 1280,
-                h=vinfo["height"] or 720,
-                supports_streaming=True,
-            )
-        )
         tmode = thumb_cfg.get("mode", "video_auto")
         if tmode in ("imagem", "video_fixo"):
             thumb_path = thumb_cfg.get("fixed_path")
@@ -1662,32 +1785,44 @@ async def _upload_unico_arquivo(
             )
 
     try:
-        usar_fast = bool(pool and not pool.disabled and pool.connection_count > 1 and tamanho >= 1024 * 1024)
-        if usar_fast:
-            uploaded = await pool.upload_file_parallel(
-                arquivo, cancel_event=cancel_event, progress_callback=cb
+        try:
+            return await _enviar_com_client_especifico(
+                client,
+                chat_id,
+                arquivo,
+                eh_video,
+                caption_html,
+                reply_to,
+                thumb_path,
+                vinfo,
+                cb,
+                cancel_event,
             )
-        else:
-            uploaded = await client.upload_file(
-                str(arquivo), part_size_kb=128, progress_callback=cb
-            )
-
-        msg = await _executar_com_floodwait(
-            lambda: client.send_file(
-                entity,
-                uploaded,
-                caption=caption_html[:1024] if caption_html else None,
-                parse_mode="html" if caption_html else None,
-                reply_to=reply_to,
-                thumb=str(thumb_path) if thumb_path and thumb_path.is_file() else None,
-                attributes=attrs,
-                supports_streaming=eh_video,
-                force_document=not eh_video,
-            ),
-            cancel_event,
-            arquivo.name,
-        )
-        return msg
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            if (
+                fallback_client is not None
+                and fallback_chat_id is not None
+                and client is not fallback_client
+            ):
+                state.log(
+                    f"Falha no worker {worker['nome']} ({e}). Tentando conta principal...",
+                    "warn",
+                )
+                return await _enviar_com_client_especifico(
+                    fallback_client,
+                    fallback_chat_id,
+                    arquivo,
+                    eh_video,
+                    caption_html,
+                    reply_to,
+                    thumb_path,
+                    vinfo,
+                    cb,
+                    cancel_event,
+                )
+            raise
     finally:
         if temp_thumb_criada and temp_thumb_criada.is_file():
             try:
@@ -1703,12 +1838,18 @@ async def executar_tarefa_upload(params: dict, run_id: int):
     state.cfg = carregar_config()
     cfg_snapshot = json.loads(json.dumps(state.cfg))
 
-    bots_conectados: List[Tuple[dict, TelegramClient]] = []
+    bots_conectados: List[Tuple[dict, Client]] = []
     db: Optional[ProgressDB] = None
-    fast_pools: Dict[int, FastSenderPool] = {}
 
     try:
-        user_client = await state.garantir_user_client()
+        profile = SPEED_PROFILES.get(
+            params.get("speed_profile", "equilibrado"), SPEED_PROFILES["equilibrado"]
+        )
+        parallel_conns = max(
+            1, min(4, int(params.get("parallel_conns", profile["connections"])))
+        )
+
+        user_client = await state.garantir_user_client(parallel_conns=parallel_conns)
         limits = await state.atualizar_diagnostico_conta()
         assert limits is not None
 
@@ -1721,9 +1862,17 @@ async def executar_tarefa_upload(params: dict, run_id: int):
             skip_rel_paths = set()
             remote_existing_map = {}
         else:
-            skip_rel_paths = set(params.get("skip_rel_paths") or []) | set(remote_existing_map.keys())
+            skip_rel_paths = set(params.get("skip_rel_paths") or []) | set(
+                remote_existing_map.keys()
+            )
 
         enable_tables = bool(params.get("enable_tables", True))
+        enable_topics = bool(
+            params.get(
+                "enable_topics",
+                params.get("convert_existing_forum", state.cfg.get("enable_topics", True)),
+            )
+        )
         tag_style = params.get("tag_style", "letras000")
         tag_prefix = (params.get("tag_prefix") or "AA").strip()
         pin_general_table = bool(params.get("pin_general_table", True))
@@ -1733,6 +1882,7 @@ async def executar_tarefa_upload(params: dict, run_id: int):
             {
                 "use_progress_db": use_progress_db,
                 "enable_tables": enable_tables,
+                "enable_topics": enable_topics,
                 "tag_style": tag_style,
                 "tag_prefix": tag_prefix,
                 "pin_general_table": pin_general_table,
@@ -1744,7 +1894,9 @@ async def executar_tarefa_upload(params: dict, run_id: int):
         raiz = Path(params["root_path"].strip('"')).resolve()
         modo = params.get("org_mode", "subpastas")
         plano_topicos = escanear_por_topicos(raiz, modo)
-        total_arquivos = sum(len(arqs) for _, secoes in plano_topicos for _, arqs in secoes)
+        total_arquivos = sum(
+            len(arqs) for _, secoes in plano_topicos for _, arqs in secoes
+        )
 
         state.upload_status = {
             "running": True,
@@ -1773,7 +1925,9 @@ async def executar_tarefa_upload(params: dict, run_id: int):
                 for t, sec in plano_topicos
                 if (t or (raiz.name or "Geral")) in permitidos
             ]
-            total_arquivos = sum(len(arqs) for _, secoes in plano_topicos for _, arqs in secoes)
+            total_arquivos = sum(
+                len(arqs) for _, secoes in plano_topicos for _, arqs in secoes
+            )
             state.upload_status["total"] = total_arquivos
             state.emit("status", state.upload_status, force=True)
             if total_arquivos == 0:
@@ -1785,20 +1939,18 @@ async def executar_tarefa_upload(params: dict, run_id: int):
             (p for p in cfg_snapshot["presets"] if p["id"] == preset_id),
             cfg_snapshot["presets"][0],
         )
-        profile = SPEED_PROFILES.get(
-            params.get("speed_profile", "equilibrado"), SPEED_PROFILES["equilibrado"]
-        )
         antiban = AntiBanManager(profile, state.log, cancel_event)
-        parallel_conns = max(1, min(8, int(params.get("parallel_conns", profile["connections"]))))
         forum_layout = params.get("forum_layout", "list")
 
         if params.get("use_bots", True):
-            bots_conectados = await conectar_bots_ativos(state.cfg, cancel_event)
+            bots_conectados = await conectar_bots_ativos(
+                state.cfg, cancel_event, parallel_conns=parallel_conns
+            )
         if use_progress_db:
             db = ProgressDB(DB_FILE)
 
         thumb_cfg = await _preparar_thumb_fixa(params)
-        entity, target_id, eh_forum = await _resolver_ou_criar_destino(
+        chat_obj, target_id, eh_forum = await _resolver_ou_criar_destino(
             user_client, params, raiz, bots_conectados, forum_layout, cancel_event
         )
         if state.ghost:
@@ -1806,24 +1958,18 @@ async def executar_tarefa_upload(params: dict, run_id: int):
 
         workers = await _preparar_workers(
             user_client,
-            entity,
+            chat_obj,
             target_id,
             eh_forum,
             bots_conectados,
             params.get("use_bots", True),
             cancel_event,
         )
-        bot_workers = [w for w in workers if w["is_bot"]]
-        user_worker = next(w for w in workers if not w["is_bot"])
-        rot_idx = 0
-
-        for w in workers:
-            if parallel_conns > 1:
-                fast_pools[id(w["client"])] = FastSenderPool(w["client"], parallel_conns)
+        pool_workers = PyrogramWorkerPool(workers)
 
         state.log(
-            f"Iniciando envio: {total_arquivos} arquivo(s) | {len(plano_topicos)} tópico(s) | "
-            f"Fast x{parallel_conns} | DB: {'ATIVADO' if use_progress_db else 'DESATIVADO'} | "
+            f"Iniciando envio (Pyrogram): {total_arquivos} arquivo(s) | {len(plano_topicos)} tópico(s) | "
+            f"DB: {'ATIVADO' if use_progress_db else 'DESATIVADO'} | "
             f"Pulando {len(skip_rel_paths)} remoto(s)",
             "info",
         )
@@ -1840,7 +1986,7 @@ async def executar_tarefa_upload(params: dict, run_id: int):
 
             reply_topico = (
                 await obter_ou_criar_topico(
-                    user_client, entity, target_id, nome_topico, db, cache_topicos
+                    user_client, chat_obj, target_id, nome_topico, db, cache_topicos
                 )
                 if eh_forum
                 else None
@@ -1850,7 +1996,6 @@ async def executar_tarefa_upload(params: dict, run_id: int):
                 if cancel_event.is_set():
                     raise asyncio.CancelledError()
 
-                # Verifica quais arquivos desta seção realmente precisam ser enviados
                 pendentes: List[Tuple[int, Path, str, str]] = []
                 lote_db_pulados: List[tuple] = []
 
@@ -1890,7 +2035,6 @@ async def executar_tarefa_upload(params: dict, run_id: int):
 
                     pendentes.append((i_arq, arq, rel, tag_aula))
 
-                # Grava em 1 única transação todos os pulados da seção (zero congelamento no SQLite)
                 if db and lote_db_pulados:
                     db.registrar_lote(lote_db_pulados)
 
@@ -1898,29 +2042,35 @@ async def executar_tarefa_upload(params: dict, run_id: int):
                     state.emit("status", state.upload_status)
                     continue
 
-                # Figurinha antes da subpasta
                 if preset.get("usar_figurinha_invisivel") and preset.get("figurinha_posicao") in (
                     "antes",
                     "ambos",
                 ):
                     await _enviar_figurinha_invisivel(
-                        user_client, entity, preset, reply_topico, cancel_event
+                        user_client, chat_obj.id, preset, reply_topico, cancel_event
                     )
 
-                # Mini Tabela ou Cabeçalho de Subpasta
                 mini_msg_id = None
                 if enable_tables:
                     linhas_mini = "\n".join(
                         f"{tg} - {_html.escape(a.stem)}" for _, a, _, tg in pendentes
                     )
-                    titulo_mod = f"{nome_topico} • {sec_nome}" if nome_topico and nome_topico != sec_nome else sec_nome
+                    titulo_mod = (
+                        f"{nome_topico} • {sec_nome}"
+                        if nome_topico and nome_topico != sec_nome
+                        else sec_nome
+                    )
                     mini_html = (
                         f"➥ <b>{_html.escape(titulo_mod)}</b>\n\n"
                         f"<blockquote>{linhas_mini}</blockquote>"
                     )
+                    tkw_msg = _thread_kwargs(user_client.send_message, reply_topico)
                     mini_msg = await _executar_com_floodwait(
                         lambda: user_client.send_message(
-                            entity, mini_html[:4000], parse_mode="html", reply_to=reply_topico
+                            chat_obj.id,
+                            mini_html[:4000],
+                            parse_mode=enums.ParseMode.HTML,
+                            **tkw_msg,
                         ),
                         cancel_event,
                         f"Mini Tabela {sec_nome}",
@@ -1952,15 +2102,18 @@ async def executar_tarefa_upload(params: dict, run_id: int):
                         },
                         preset.get("pasta_block_format", "none"),
                     )
+                    tkw_msg = _thread_kwargs(user_client.send_message, reply_topico)
                     await _executar_com_floodwait(
                         lambda: user_client.send_message(
-                            entity, cab_html[:4000], parse_mode="html", reply_to=reply_topico
+                            chat_obj.id,
+                            cab_html[:4000],
+                            parse_mode=enums.ParseMode.HTML,
+                            **tkw_msg,
                         ),
                         cancel_event,
                         f"cabeçalho {sec_nome}",
                     )
 
-                # Envio de cada arquivo pendente
                 for idx_local, arq, rel, tag_aula in pendentes:
                     if cancel_event.is_set():
                         raise asyncio.CancelledError()
@@ -1974,11 +2127,7 @@ async def executar_tarefa_upload(params: dict, run_id: int):
                         )
                         continue
 
-                    if bot_workers and tam <= limite_bot_bytes:
-                        worker = bot_workers[rot_idx % len(bot_workers)]
-                        rot_idx += 1
-                    else:
-                        worker = user_worker
+                    worker = pool_workers.escolher_worker(tam, limite_bot_bytes)
 
                     ext = arq.suffix.lower()
                     cat = _categoria_ext(ext)
@@ -2021,7 +2170,10 @@ async def executar_tarefa_upload(params: dict, run_id: int):
 
                     if enable_tables and "{tag}" not in tpl:
                         if tag_blockquote:
-                            caption_html = f"<blockquote>{tag_aula}</blockquote>\n<blockquote>{corpo_html}</blockquote>"
+                            caption_html = (
+                                f"<blockquote>{tag_aula}</blockquote>\n"
+                                f"<blockquote>{corpo_html}</blockquote>"
+                            )
                         else:
                             caption_html = f"{tag_aula}\n{corpo_html}"
                     else:
@@ -2033,9 +2185,15 @@ async def executar_tarefa_upload(params: dict, run_id: int):
                     state.emit("status", state.upload_status, force=True)
 
                     try:
-                        pool = fast_pools.get(id(worker["client"]))
                         msg_env = await _upload_unico_arquivo(
-                            worker, arq, caption_html, reply_topico, thumb_cfg, pool, cancel_event
+                            worker,
+                            user_client,
+                            chat_obj.id,
+                            arq,
+                            caption_html,
+                            reply_topico,
+                            thumb_cfg,
+                            cancel_event,
                         )
                         state.upload_status["done"] += 1
                         state.upload_status["file_pct"] = 100.0
@@ -2073,33 +2231,39 @@ async def executar_tarefa_upload(params: dict, run_id: int):
                     "ambos",
                 ):
                     await _enviar_figurinha_invisivel(
-                        user_client, entity, preset, reply_topico, cancel_event
+                        user_client, chat_obj.id, preset, reply_topico, cancel_event
                     )
                 gc.collect()
 
-        # Tabela Geral no final
         if enable_tables and tabela_geral_entradas and not cancel_event.is_set():
             linhas = []
             for idx_g, ent_g in enumerate(tabela_geral_entradas, start=1):
-                link = _link_mensagem(entity, ent_g["msg_id"])
+                link = _link_mensagem(chat_obj, ent_g["msg_id"])
                 linhas.append(
                     f'<b>{idx_g:02d}.</b> <a href="{link}">{_html.escape(ent_g["titulo"])}</a> — '
                     f'<code>{ent_g["qtd"]} arq.</code> ({ent_g["tag_ini"]} → {ent_g["tag_fim"]})'
                 )
-            texto_geral = "📚 <b>TABELA GERAL — ÍNDICE COMPLETO</b>\n\n<blockquote>" + "\n".join(linhas) + "</blockquote>"
+            texto_geral = (
+                "📚 <b>TABELA GERAL — ÍNDICE COMPLETO</b>\n\n<blockquote>"
+                + "\n".join(linhas)
+                + "</blockquote>"
+            )
+            tkw_g = _thread_kwargs(user_client.send_message, 1 if eh_forum else None)
             msg_geral = await _executar_com_floodwait(
                 lambda: user_client.send_message(
-                    entity,
+                    chat_obj.id,
                     texto_geral[:4000],
-                    parse_mode="html",
-                    reply_to=1 if eh_forum else None,
+                    parse_mode=enums.ParseMode.HTML,
+                    **tkw_g,
                 ),
                 cancel_event,
                 "Tabela Geral",
             )
             if pin_general_table and msg_geral:
                 try:
-                    await user_client.pin_message(entity, msg_geral.id, notify=False)
+                    await user_client.pin_chat_message(
+                        chat_obj.id, msg_geral.id, disable_notification=True
+                    )
                 except Exception:
                     pass
 
@@ -2116,14 +2280,9 @@ async def executar_tarefa_upload(params: dict, run_id: int):
     finally:
         if db:
             db.close()
-        for pool in fast_pools.values():
-            try:
-                await asyncio.wait_for(pool.disconnect_all(), timeout=2.0)
-            except Exception:
-                pass
         for _, b_client in bots_conectados:
             try:
-                await asyncio.wait_for(b_client.disconnect(), timeout=2.0)
+                await asyncio.wait_for(b_client.stop(), timeout=2.0)
             except Exception:
                 pass
         if state.ghost:
@@ -2153,19 +2312,14 @@ def _chave_ordem_item_organizacao(item: dict):
 
 
 async def coletar_modulos_origem(
-    user_client: TelegramClient,
+    user_client: Client,
     source_id: int,
     topic_id: Optional[int] = None,
     only_pdf_mp4: bool = True,
 ) -> Tuple[object, List[dict], int]:
-    """
-    Lê subpastas/módulos de um canal/grupo ou tópico específico de Fórum.
-    Ordena módulos e arquivos em ordem natural pela hierarquia de pastas (rel_path),
-    garantindo a sequência correta mesmo para arquivos enviados fora de ordem cronológica.
-    """
-    source_ent = await user_client.get_entity(source_id)
-    peer_id = utils.get_peer_id(source_ent)
-    eh_forum = bool(getattr(source_ent, "forum", False))
+    source_chat = await user_client.get_chat(source_id)
+    peer_id = int(source_chat.id)
+    eh_forum = bool(getattr(source_chat, "is_forum", False))
 
     db = ProgressDB(DB_FILE)
     try:
@@ -2181,35 +2335,44 @@ async def coletar_modulos_origem(
     lidas = 0
 
     if topic_id is not None and eh_forum:
-        topicos = await listar_topicos_forum(user_client, source_ent)
+        topicos = await listar_topicos_forum(user_client, source_chat)
         mapa_topicos = {t["id"]: t["title"] for t in topicos}
         titulo_topico = mapa_topicos.get(topic_id, f"Tópico {topic_id}")
 
-        iterador = (
-            user_client.iter_messages(source_ent, reverse=True)
-            if topic_id == 1
-            else user_client.iter_messages(source_ent, reply_to=topic_id, reverse=True)
-        )
-
-        async for msg in iterador:
-            lidas += 1
-            if lidas % 50 == 0:
-                await asyncio.sleep(0)
-            if not msg.media or getattr(msg, "sticker", None):
-                continue
-            if topic_id == 1:
-                top_ref = None
-                if msg.reply_to:
-                    top_ref = getattr(msg.reply_to, "reply_to_top_id", None) or getattr(
-                        msg.reply_to, "reply_to_msg_id", None
-                    )
-                if top_ref not in (None, 1):
+        mensagens_topico = []
+        if topic_id == 1 or not hasattr(user_client, "get_discussion_replies"):
+            async for msg in user_client.get_chat_history(source_chat.id):
+                lidas += 1
+                if lidas % 50 == 0:
+                    await asyncio.sleep(0)
+                top_ref = getattr(msg, "message_thread_id", None) or getattr(
+                    msg, "reply_to_top_message_id", None
+                )
+                if topic_id == 1:
+                    if top_ref not in (None, 1):
+                        continue
+                elif top_ref != topic_id:
                     continue
+                mensagens_topico.append(msg)
+        else:
+            async for msg in user_client.get_discussion_replies(source_chat.id, topic_id):
+                lidas += 1
+                if lidas % 50 == 0:
+                    await asyncio.sleep(0)
+                mensagens_topico.append(msg)
+
+        mensagens_topico.reverse()
+
+        for msg in mensagens_topico:
+            minfo = _extrair_info_midia_pyro(msg)
+            if not minfo:
+                continue
             if only_pdf_mp4 and not eh_pdf_ou_mp4_msg(msg):
                 ignorados += 1
                 continue
 
             db_info = rows_by_msg_id.get(msg.id)
+            legenda_txt = getattr(msg, "caption", None) or getattr(msg, "text", None) or ""
             if db_info:
                 rel_p = Path(db_info["rel_path"])
                 parts = rel_p.parts
@@ -2225,10 +2388,10 @@ async def coletar_modulos_origem(
             else:
                 m_key = f"topic_{topic_id}"
                 m_title = titulo_topico
-                if getattr(msg, "file", None) and msg.file.name:
-                    nome_arq = Path(msg.file.name).stem
-                elif msg.message:
-                    nome_arq = msg.message.splitlines()[0][:80]
+                if minfo["name"]:
+                    nome_arq = Path(minfo["name"]).stem
+                elif legenda_txt:
+                    nome_arq = legenda_txt.splitlines()[0][:80]
                 else:
                     nome_arq = f"Arquivo {msg.id}"
                 rel_path_real = nome_arq
@@ -2258,7 +2421,7 @@ async def coletar_modulos_origem(
                 m_key = parts[0]
                 m_title = parts[0]
             else:
-                m_key = getattr(source_ent, "title", "Geral")
+                m_key = getattr(source_chat, "title", "Geral")
                 m_title = m_key
 
             modulos_mapa.setdefault(m_key, {"key": m_key, "title": m_title, "items": []})[
@@ -2274,35 +2437,42 @@ async def coletar_modulos_origem(
     else:
         topic_titles: Dict[int, str] = {}
         if eh_forum:
-            for t in await listar_topicos_forum(user_client, source_ent):
+            for t in await listar_topicos_forum(user_client, source_chat):
                 topic_titles[t["id"]] = t["title"]
 
-        async for msg in user_client.iter_messages(source_ent, reverse=True):
+        msgs_hist = []
+        async for msg in user_client.get_chat_history(source_chat.id):
             lidas += 1
             if lidas % 50 == 0:
                 await asyncio.sleep(0)
-            if not msg.media or getattr(msg, "sticker", None):
+            msgs_hist.append(msg)
+        msgs_hist.reverse()
+
+        for msg in msgs_hist:
+            minfo = _extrair_info_midia_pyro(msg)
+            if not minfo:
                 continue
             if only_pdf_mp4 and not eh_pdf_ou_mp4_msg(msg):
                 ignorados += 1
                 continue
 
-            top_id = None
-            if eh_forum and msg.reply_to:
-                top_id = getattr(msg.reply_to, "reply_to_top_id", None) or getattr(
-                    msg.reply_to, "reply_to_msg_id", None
-                )
+            top_id = (
+                getattr(msg, "message_thread_id", None)
+                or getattr(msg, "reply_to_top_message_id", None)
+                or getattr(msg, "reply_to_message_id", None)
+            )
             if eh_forum and top_id and top_id in topic_titles:
                 m_key = f"topic_{top_id}"
                 m_title = topic_titles[top_id]
             else:
-                m_key = getattr(source_ent, "title", "Acervo")
+                m_key = getattr(source_chat, "title", "Acervo")
                 m_title = m_key
 
-            if getattr(msg, "file", None) and msg.file.name:
-                nome_arq = Path(msg.file.name).stem
-            elif msg.message:
-                nome_arq = msg.message.splitlines()[0][:80]
+            legenda_txt = getattr(msg, "caption", None) or getattr(msg, "text", None) or ""
+            if minfo["name"]:
+                nome_arq = Path(minfo["name"]).stem
+            elif legenda_txt:
+                nome_arq = legenda_txt.splitlines()[0][:80]
             else:
                 nome_arq = f"Arquivo {msg.id}"
 
@@ -2339,79 +2509,25 @@ async def coletar_modulos_origem(
             }
         )
 
-    return source_ent, modulos_lista, ignorados
-
-
-async def _org_enviar_capa(
-    client: TelegramClient,
-    dest_ent,
-    media_type: str,
-    media_path: str,
-    caption_html: str,
-    cancel_event: asyncio.Event,
-    rotulo: str = "capa",
-):
-    caminho = Path(media_path.strip('"')).expanduser() if media_path else None
-    tem_midia = media_type != "none" and caminho and caminho.is_file()
-
-    if not tem_midia:
-        if caption_html.strip():
-            for i in range(0, len(caption_html), 3900):
-                pedaco = caption_html[i : i + 3900]
-                await _executar_com_floodwait(
-                    lambda p=pedaco: client.send_message(dest_ent, p, parse_mode="html"),
-                    cancel_event,
-                    rotulo,
-                )
-        return
-
-    if len(caption_html) <= 1024:
-        await _executar_com_floodwait(
-            lambda: client.send_file(
-                dest_ent,
-                str(caminho),
-                caption=caption_html or None,
-                parse_mode="html" if caption_html else None,
-                supports_streaming=(media_type == "video"),
-            ),
-            cancel_event,
-            rotulo,
-        )
-    else:
-        await _executar_com_floodwait(
-            lambda: client.send_file(
-                dest_ent,
-                str(caminho),
-                supports_streaming=(media_type == "video"),
-            ),
-            cancel_event,
-            f"{rotulo} (mídia)",
-        )
-        for i in range(0, len(caption_html), 3900):
-            pedaco = caption_html[i : i + 3900]
-            await _executar_com_floodwait(
-                lambda p=pedaco: client.send_message(dest_ent, p, parse_mode="html"),
-                cancel_event,
-                f"{rotulo} (texto)",
-            )
+    return source_chat, modulos_lista, ignorados
 
 
 async def _preparar_workers_organizar(
-    user_client: TelegramClient,
-    source_ent,
-    dest_ent,
+    user_client: Client,
+    source_chat,
+    dest_chat,
     use_bots: bool,
     cancel_event: asyncio.Event,
-) -> Tuple[List[dict], List[Tuple[dict, TelegramClient]]]:
+) -> Tuple[List[dict], List[Tuple[dict, Client]]]:
     workers = [
         {
             "nome": "ContaPrincipal",
             "client": user_client,
-            "src_ent": source_ent,
-            "dest_ent": dest_ent,
+            "src_id": source_chat.id,
+            "dest_id": dest_chat.id,
         }
     ]
-    bots_conectados: List[Tuple[dict, TelegramClient]] = []
+    bots_conectados: List[Tuple[dict, Client]] = []
     if not use_bots:
         return workers, bots_conectados
 
@@ -2419,9 +2535,9 @@ async def _preparar_workers_organizar(
     if not bots_conectados:
         return workers, bots_conectados
 
-    src_id = utils.get_peer_id(source_ent)
-    dest_id = utils.get_peer_id(dest_ent)
-    eh_forum_src = bool(getattr(source_ent, "forum", False))
+    eh_forum_src = bool(getattr(source_chat, "is_forum", False))
+    peer_dest = await user_client.resolve_peer(dest_chat.id)
+    peer_src = await user_client.resolve_peer(source_chat.id)
 
     direitos_bot = ChatAdminRights(
         post_messages=True,
@@ -2437,29 +2553,43 @@ async def _preparar_workers_organizar(
         if not uname:
             continue
         try:
-            bot_user = await user_client.get_input_entity(uname)
+            bot_user = await user_client.resolve_peer(uname)
             try:
-                await user_client(EditAdminRequest(dest_ent, bot_user, direitos_bot, "Organizador"))
+                await user_client.invoke(
+                    EditAdmin(
+                        channel=peer_dest,
+                        user_id=bot_user,
+                        admin_rights=direitos_bot,
+                        rank="Organizador",
+                    )
+                )
             except Exception:
                 pass
             try:
-                await user_client(EditAdminRequest(source_ent, bot_user, direitos_bot, "Leitor"))
+                await user_client.invoke(
+                    EditAdmin(
+                        channel=peer_src,
+                        user_id=bot_user,
+                        admin_rights=direitos_bot,
+                        rank="Leitor",
+                    )
+                )
             except Exception:
                 pass
 
-            b_dest = await resolver_entidade_para_bot(
-                user_client, dest_ent, b_info, b_client, dest_id, False
+            b_dest = await resolver_chat_para_bot(
+                user_client, dest_chat, b_info, b_client, dest_chat.id, False
             )
-            b_src = await resolver_entidade_para_bot(
-                user_client, source_ent, b_info, b_client, src_id, eh_forum_src
+            b_src = await resolver_chat_para_bot(
+                user_client, source_chat, b_info, b_client, source_chat.id, eh_forum_src
             )
             if b_dest and b_src:
                 workers.append(
                     {
                         "nome": b_info["nome"],
                         "client": b_client,
-                        "src_ent": b_src,
-                        "dest_ent": b_dest,
+                        "src_id": b_src.id,
+                        "dest_id": b_dest.id,
                     }
                 )
                 state.log(f"Bot '{b_info['nome']}' pronto na rotação do Organizar.", "ok")
@@ -2468,7 +2598,7 @@ async def _preparar_workers_organizar(
 
     return workers, bots_conectados
 
-    # Personalize aqui qualquer texto ou ícone que você queira remover das legendas de vídeos/PDFs
+
 ELEMENTOS_REMOVER_LEGENDA = [
     "Versão para impressão",
     "(QA)",
@@ -2479,18 +2609,17 @@ ELEMENTOS_REMOVER_LEGENDA = [
 
 
 def _limpar_nome_topico(nome: str) -> str:
-    """Deixa o nome do tópico limpo para o sumário (sem 'PDF', sem subpastas repetidas e sem '_')."""
     txt = str(nome or "").strip()
-    # Se vier no formato "Pasta / Subpasta", pega apenas o nome principal mais limpo
     if "/" in txt:
         partes = [p.strip() for p in txt.split("/") if p.strip()]
         txt = partes[-1] if partes else txt
 
     txt = re.sub(r"\.(pdf|mp4|mkv|mov)$", "", txt, flags=re.IGNORECASE)
-    txt = re.sub(r"\b(pdf|vers[aã]o\s+para\s+impress[aã]o)\b", "", txt, flags=re.IGNORECASE)
+    txt = re.sub(
+        r"\b(pdf|vers[aã]o\s+para\s+impress[aã]o)\b", "", txt, flags=re.IGNORECASE
+    )
     txt = re.sub(r"\((?:qa|qb|pdf)\)", "", txt, flags=re.IGNORECASE)
     txt = txt.replace("_", " ")
-    # Remove prefixos numéricos duplicados como "01 — 01." ou "02 "
     txt = re.sub(r"^\d+\s*[—\-–]\s*\d+\.?\s*", "", txt)
     txt = re.sub(r"^\d+[\.\-\s_]+", "", txt)
     txt = re.sub(r"\s{2,}", " ", txt).strip(" -—–.")
@@ -2498,13 +2627,6 @@ def _limpar_nome_topico(nome: str) -> str:
 
 
 def _limpar_legenda_midia(legenda: str, eh_video: bool = False) -> str:
-    """
-    Remove da legenda original:
-      - Linhas de subpastas (📂 / 📁 ou caminhos com ' / ')
-      - Linhas de tamanho (💾)
-      - Tags antigas (#AA02A01, #M01A01, etc.)
-      - Metadados extras de vídeo (⏱, 📐) e termos listados em ELEMENTOS_REMOVER_LEGENDA
-    """
     if not legenda:
         return ""
 
@@ -2513,28 +2635,18 @@ def _limpar_legenda_midia(legenda: str, eh_video: bool = False) -> str:
         ln = linha.strip()
         if not ln:
             continue
-
-        # Remove linha só de tag antiga (#AA02A01, #AA01A16, etc.)
         if re.fullmatch(r"#[A-Za-z0-9_]+", ln):
             continue
-
-        # Remove linha de excesso de subpastas (📂 ... / ...)
         if ln.startswith(("📂", "📁")) or " / " in ln:
             continue
-
-        # Remove linha de tamanho (💾 14.08 MB)
         if ln.startswith("💾"):
             continue
-
-        # Em vídeos, remove linha de duração/resolução (⏱ ... • 📐 ...)
         if eh_video and (ln.startswith(("⏱", "📐")) or ("⏱" in ln and "📐" in ln)):
             continue
 
-        # Remove termos indesejados dentro da linha
         for termo in ELEMENTOS_REMOVER_LEGENDA:
             ln = re.sub(re.escape(termo), "", ln, flags=re.IGNORECASE)
 
-        # Limpa underscores e espaços sobrando
         ln = ln.replace("_", " ")
         ln = re.sub(r"\s{2,}", " ", ln).strip(" -—–•")
         if ln:
@@ -2544,44 +2656,42 @@ def _limpar_legenda_midia(legenda: str, eh_video: bool = False) -> str:
 
 
 async def _org_enviar_midia_limpa(
-    user_client: TelegramClient,
-    source_ent,
-    dest_ent,
+    user_client: Client,
+    source_id: int,
+    dest_id: int,
     orig_msg,
     nova_legenda_html: str,
     cancel_event: asyncio.Event,
     rotulo: str,
     reply_to: Optional[int] = None,
 ):
-    """
-    Copia a mídia nos servidores do Telegram (sem reupload) já aplicando a legenda limpa
-    e respeitando o tópico individual (reply_to) quando o destino for um grupo fórum.
-    Preserva a capa/thumbnail original da mídia.
-    """
     try:
+        tkw = _thread_kwargs(user_client.copy_message, reply_to)
         return await _executar_com_floodwait(
-            lambda: user_client.send_file(
-                dest_ent,
-                orig_msg.media,
-                caption=nova_legenda_html[:1024] if nova_legenda_html else None,
-                parse_mode="html" if nova_legenda_html else None,
-                reply_to=reply_to,
+            lambda: user_client.copy_message(
+                chat_id=dest_id,
+                from_chat_id=source_id,
+                message_id=orig_msg.id,
+                caption=nova_legenda_html[:1024] if nova_legenda_html else "",
+                parse_mode=enums.ParseMode.HTML if nova_legenda_html else None,
+                **tkw,
             ),
             cancel_event,
             rotulo,
         )
     except Exception as e:
         state.log(
-            f"Aviso ao reescrever legenda de '{rotulo}' ({e}); encaminhando original.",
+            f"Aviso ao copiar com legenda limpa '{rotulo}' ({e}); encaminhando original.",
             "warn",
         )
+        tkw_fwd = _thread_kwargs(user_client.forward_messages, reply_to)
         return await _executar_com_floodwait(
             lambda: user_client.forward_messages(
-                dest_ent,
-                orig_msg.id,
-                from_peer=source_ent,
+                chat_id=dest_id,
+                from_chat_id=source_id,
+                message_ids=orig_msg.id,
                 drop_author=True,
-                reply_to=reply_to,
+                **tkw_fwd,
             ),
             cancel_event,
             rotulo,
@@ -2591,21 +2701,11 @@ async def _org_enviar_midia_limpa(
 async def executar_tarefa_organizar(params: dict, run_id: int):
     cancel_event = state.cancel_event
     state.cfg = carregar_config()
-    org_bots: List[Tuple[dict, TelegramClient]] = []
-
-    async def _ativar_forum_seguro(client_obj: TelegramClient, forum_ent):
-        input_forum = await client_obj.get_input_entity(forum_ent)
-        sig_params = inspect.signature(ToggleForumRequest.__init__).parameters
-        kwargs = {"channel": input_forum, "enabled": True}
-        if "tabs" in sig_params:
-            kwargs["tabs"] = params.get("forum_layout") == "tabs"
-        if "sidebar" in sig_params:
-            kwargs["sidebar"] = False
-        await client_obj(ToggleForumRequest(**kwargs))
+    org_bots: List[Tuple[dict, Client]] = []
 
     async def _enviar_capa_no_destino(
-        client_obj: TelegramClient,
-        destino_ent,
+        client_obj: Client,
+        destino_id: int,
         media_type: str,
         media_path: str,
         caption_html: str,
@@ -2617,46 +2717,68 @@ async def executar_tarefa_organizar(params: dict, run_id: int):
 
         if not tem_midia:
             if caption_html.strip():
+                tkw_m = _thread_kwargs(client_obj.send_message, reply_to)
                 for i in range(0, len(caption_html), 3900):
                     pedaco = caption_html[i : i + 3900]
                     await _executar_com_floodwait(
-                        lambda p=pedaco, rt=reply_to: client_obj.send_message(
-                            destino_ent, p, parse_mode="html", reply_to=rt
+                        lambda p=pedaco: client_obj.send_message(
+                            destino_id, p, parse_mode=enums.ParseMode.HTML, **tkw_m
                         ),
                         cancel_event,
                         rotulo,
                     )
             return
 
+        send_fn = client_obj.send_video if media_type == "video" else client_obj.send_photo
+        tkw_f = _thread_kwargs(send_fn, reply_to)
+
         if len(caption_html) <= 1024:
-            await _executar_com_floodwait(
-                lambda rt=reply_to: client_obj.send_file(
-                    destino_ent,
-                    str(caminho),
-                    caption=caption_html or None,
-                    parse_mode="html" if caption_html else None,
-                    reply_to=rt,
-                    supports_streaming=(media_type == "video"),
-                ),
-                cancel_event,
-                rotulo,
-            )
+            if media_type == "video":
+                await _executar_com_floodwait(
+                    lambda: client_obj.send_video(
+                        destino_id,
+                        str(caminho),
+                        caption=caption_html or None,
+                        parse_mode=enums.ParseMode.HTML if caption_html else None,
+                        supports_streaming=True,
+                        **tkw_f,
+                    ),
+                    cancel_event,
+                    rotulo,
+                )
+            else:
+                await _executar_com_floodwait(
+                    lambda: client_obj.send_photo(
+                        destino_id,
+                        str(caminho),
+                        caption=caption_html or None,
+                        parse_mode=enums.ParseMode.HTML if caption_html else None,
+                        **tkw_f,
+                    ),
+                    cancel_event,
+                    rotulo,
+                )
         else:
-            await _executar_com_floodwait(
-                lambda rt=reply_to: client_obj.send_file(
-                    destino_ent,
-                    str(caminho),
-                    reply_to=rt,
-                    supports_streaming=(media_type == "video"),
-                ),
-                cancel_event,
-                f"{rotulo} (mídia)",
-            )
+            if media_type == "video":
+                await _executar_com_floodwait(
+                    lambda: client_obj.send_video(
+                        destino_id, str(caminho), supports_streaming=True, **tkw_f
+                    ),
+                    cancel_event,
+                    f"{rotulo} (mídia)",
+                )
+            else:
+                await _executar_com_floodwait(
+                    lambda: client_obj.send_photo(destino_id, str(caminho), **tkw_f),
+                    cancel_event,
+                    f"{rotulo} (mídia)",
+                )
+            tkw_m = _thread_kwargs(client_obj.send_message, reply_to)
             for i in range(0, len(caption_html), 3900):
                 pedaco = caption_html[i : i + 3900]
                 await _executar_com_floodwait(
-                    lambda p=pedaco, rt=reply_to: client_obj.send_message(
-                        destino_ent, p, parse_mode="html", reply_to=rt
+                    lambda p=pedaco: client_obj.send_message(
+                        destino_id, p, parse_mode=enums.ParseMode.HTML, **tkw_m
                     ),
                     cancel_event,
                     f"{rotulo} (texto)",
@@ -2699,7 +2821,7 @@ async def executar_tarefa_organizar(params: dict, run_id: int):
         }
         state.emit("status", state.upload_status, force=True)
 
-        source_ent, modulos, ignorados = await coletar_modulos_origem(
+        source_chat, modulos, ignorados = await coletar_modulos_origem(
             user_client, source_id, topic_id=topic_id, only_pdf_mp4=True
         )
         if not modulos:
@@ -2723,7 +2845,7 @@ async def executar_tarefa_organizar(params: dict, run_id: int):
         state.emit("status", state.upload_status, force=True)
 
         novo_nome = (params.get("new_channel_name") or "").strip() or (
-            f"{getattr(source_ent, 'title', 'Canal')} organizado"
+            f"{getattr(source_chat, 'title', 'Canal')} organizado"
         )
         tipo_rotulo = "Grupo com Tópicos" if eh_forum_dest else "Canal"
         state.log(
@@ -2733,52 +2855,38 @@ async def executar_tarefa_organizar(params: dict, run_id: int):
         )
 
         if eh_forum_dest:
-            res_create = await _executar_com_floodwait(
-                lambda: user_client(
-                    CreateChannelRequest(
-                        title=novo_nome[:128],
-                        about="Acervo organizado por tópicos (.pdf / .mp4)",
-                        megagroup=True,
-                        broadcast=False,
-                    )
-                ),
-                cancel_event,
-                "criação do grupo fórum",
+            dest_chat = await _criar_supergrupo_forum(
+                user_client,
+                novo_nome[:128],
+                "Acervo organizado por tópicos (.pdf / .mp4)",
+                params.get("forum_layout", "list"),
             )
-            dest_ent = res_create.chats[0]
-            await asyncio.sleep(1.0)
-            if not getattr(dest_ent, "forum", False):
-                await _executar_com_floodwait(
-                    lambda: _ativar_forum_seguro(user_client, dest_ent),
-                    cancel_event,
-                    "ativação de tópicos",
-                )
-            await asyncio.sleep(1.0)
-            dest_ent = await user_client.get_entity(dest_ent.id)
-            if not getattr(dest_ent, "forum", False):
+            dest_id = int(dest_chat.id)
+            if not getattr(dest_chat, "is_forum", False):
                 raise RuntimeError(
                     "O Telegram não ativou o modo Fórum no grupo recém-criado."
                 )
         else:
             res_create = await _executar_com_floodwait(
-                lambda: user_client(
-                    CreateChannelRequest(
+                lambda: user_client.invoke(
+                    CreateChannel(
                         title=novo_nome[:128],
                         about="Acervo organizado automaticamente (.pdf / .mp4)",
                         broadcast=True,
+                        megagroup=False,
                     )
                 ),
                 cancel_event,
                 "criação do canal",
             )
-            dest_ent = res_create.chats[0]
+            dest_id = _chat_id_from_raw(res_create.chats[0])
+            dest_chat = await user_client.get_chat(dest_id)
 
-        dest_id = utils.get_peer_id(dest_ent)
         cache_topicos_org: Dict[str, int] = {}
         state.emit("dialogs_refresh", {})
 
         workers, org_bots = await _preparar_workers_organizar(
-            user_client, source_ent, dest_ent, org_use_bots, cancel_event
+            user_client, source_chat, dest_chat, org_use_bots, cancel_event
         )
         worker_idx = 0
         envios_no_lote = 0
@@ -2816,7 +2924,6 @@ async def executar_tarefa_organizar(params: dict, run_id: int):
         subpanel_tpl = (subpanel_cfg.get("template") or "").strip()
         lesson_tpl = (lesson_cfg.get("template") or "").strip()
 
-        # Se for canal único, envia a capa inicial no topo do canal; se for fórum, cada tópico terá sua própria capa
         if not eh_forum_dest:
             linhas_principais = "\n".join(
                 f"#{root_pref}{i:02d} — {_html.escape(_limpar_nome_topico(m['title']))}"
@@ -2831,7 +2938,7 @@ async def executar_tarefa_organizar(params: dict, run_id: int):
                 )
             await _enviar_capa_no_destino(
                 user_client,
-                dest_ent,
+                dest_id,
                 cover_cfg.get("type", "none"),
                 cover_cfg.get("path", ""),
                 capa_html,
@@ -2871,7 +2978,7 @@ async def executar_tarefa_organizar(params: dict, run_id: int):
             reply_topico = (
                 await obter_ou_criar_topico(
                     user_client,
-                    dest_ent,
+                    dest_chat,
                     dest_id,
                     nome_topico_limpo,
                     None,
@@ -2881,7 +2988,6 @@ async def executar_tarefa_organizar(params: dict, run_id: int):
                 else None
             )
 
-            # Cada tópico no fórum recebe sua própria capa como abertura (como um canal próprio)
             if eh_forum_dest:
                 marcador_base = f"{tag_principal} — {_html.escape(nome_topico_limpo)}"
                 capa_topico_html = _aplicar_bloco_html(
@@ -2893,7 +2999,7 @@ async def executar_tarefa_organizar(params: dict, run_id: int):
                     )
                 await _enviar_capa_no_destino(
                     user_client,
-                    dest_ent,
+                    dest_id,
                     cover_cfg.get("type", "none"),
                     cover_cfg.get("path", ""),
                     capa_topico_html,
@@ -2908,9 +3014,10 @@ async def executar_tarefa_organizar(params: dict, run_id: int):
                     subpanel_cfg.get("block_format", "none"),
                 )
                 w_sum = proximo_worker()
+                tkw_s = _thread_kwargs(w_sum["client"].send_message, reply_topico)
                 await _executar_com_floodwait(
-                    lambda cl=w_sum["client"], de=w_sum["dest_ent"], p=marcador_topico, rt=reply_topico: cl.send_message(
-                        de, p, parse_mode="html", reply_to=rt
+                    lambda cl=w_sum["client"], did=w_sum["dest_id"], p=marcador_topico: cl.send_message(
+                        did, p, parse_mode=enums.ParseMode.HTML, **tkw_s
                     ),
                     cancel_event,
                     f"tópico {nome_topico_limpo}",
@@ -2925,11 +3032,15 @@ async def executar_tarefa_organizar(params: dict, run_id: int):
                 msg_ids_bloco = [it["msg_id"] for it, _ in bloco]
 
                 msgs_orig = await _executar_com_floodwait(
-                    lambda ids=msg_ids_bloco: user_client.get_messages(source_ent, ids=ids),
+                    lambda ids=msg_ids_bloco: user_client.get_messages(source_chat.id, ids),
                     cancel_event,
                     f"leitura bloco ({len(msg_ids_bloco)} msgs)",
                 )
-                mapa_msgs = {m.id: m for m in (msgs_orig or []) if m and m.media}
+                if not isinstance(msgs_orig, list):
+                    msgs_orig = [msgs_orig] if msgs_orig else []
+                mapa_msgs = {
+                    m.id: m for m in msgs_orig if m and _extrair_info_midia_pyro(m) is not None
+                }
 
                 for offset, (it, tag_aula) in enumerate(bloco, start=1):
                     if cancel_event.is_set():
@@ -2953,32 +3064,34 @@ async def executar_tarefa_organizar(params: dict, run_id: int):
                         tag_html = _aplicar_bloco_html(
                             tag_raw, lesson_cfg.get("block_format", "none")
                         )
+                        tkw_t = _thread_kwargs(w_tag["client"].send_message, reply_topico)
                         await _executar_com_floodwait(
-                            lambda cl=w_tag["client"], de=w_tag["dest_ent"], txt=tag_html, rt=reply_topico: cl.send_message(
-                                de, txt, parse_mode="html", reply_to=rt
+                            lambda cl=w_tag["client"], did=w_tag["dest_id"], txt=tag_html: cl.send_message(
+                                did, txt, parse_mode=enums.ParseMode.HTML, **tkw_t
                             ),
                             cancel_event,
                             f"tag {it['name']}",
                         )
                         await controlar_ritmo()
 
+                    minfo = _extrair_info_midia_pyro(orig_msg) or {}
                     eh_vid = bool(
                         getattr(orig_msg, "video", None)
-                        or (
-                            getattr(orig_msg, "file", None)
-                            and (orig_msg.file.ext or "").lower() in VIDEO_EXTS
-                        )
+                        or (minfo.get("ext") or "").lower() in VIDEO_EXTS
                     )
-                    legenda_limpa = _limpar_legenda_midia(
-                        orig_msg.message or "", eh_video=eh_vid
+                    legenda_orig = (
+                        getattr(orig_msg, "caption", None)
+                        or getattr(orig_msg, "text", None)
+                        or ""
                     )
+                    legenda_limpa = _limpar_legenda_midia(legenda_orig, eh_video=eh_vid)
                     legenda_html = _html.escape(legenda_limpa) if legenda_limpa else ""
 
                     try:
                         await _org_enviar_midia_limpa(
                             user_client,
-                            source_ent,
-                            dest_ent,
+                            source_chat.id,
+                            dest_id,
                             orig_msg,
                             legenda_html,
                             cancel_event,
@@ -3005,7 +3118,6 @@ async def executar_tarefa_organizar(params: dict, run_id: int):
                 mapa_msgs.clear()
                 gc.collect()
 
-            # Capa final individual ao encerrar cada tópico no modo fórum
             if eh_forum_dest and end_cfg.get("enabled") and not cancel_event.is_set():
                 end_topico_html = ""
                 if end_cfg.get("use_text") and (end_cfg.get("text") or "").strip():
@@ -3014,7 +3126,7 @@ async def executar_tarefa_organizar(params: dict, run_id: int):
                     )
                 await _enviar_capa_no_destino(
                     user_client,
-                    dest_ent,
+                    dest_id,
                     end_cfg.get("type", "none"),
                     end_cfg.get("path", ""),
                     end_topico_html,
@@ -3022,7 +3134,6 @@ async def executar_tarefa_organizar(params: dict, run_id: int):
                     reply_to=reply_topico,
                 )
 
-        # Capa final geral quando o destino for canal único
         if not eh_forum_dest and end_cfg.get("enabled") and not cancel_event.is_set():
             end_html = ""
             if end_cfg.get("use_text") and (end_cfg.get("text") or "").strip():
@@ -3031,7 +3142,7 @@ async def executar_tarefa_organizar(params: dict, run_id: int):
                 )
             await _enviar_capa_no_destino(
                 user_client,
-                dest_ent,
+                dest_id,
                 end_cfg.get("type", "none"),
                 end_cfg.get("path", ""),
                 end_html,
@@ -3053,7 +3164,7 @@ async def executar_tarefa_organizar(params: dict, run_id: int):
     finally:
         for _, b_client in org_bots:
             try:
-                await asyncio.wait_for(b_client.disconnect(), timeout=2.0)
+                await asyncio.wait_for(b_client.stop(), timeout=2.0)
             except Exception:
                 pass
         if state.ghost:
@@ -3070,6 +3181,7 @@ async def executar_tarefa_organizar(params: dict, run_id: int):
             state.emit("status", state.upload_status, force=True)
             state.upload_task = None
 
+
 # ======================== ROTAS HTTP & WEBSOCKET ========================
 
 
@@ -3077,7 +3189,9 @@ def exigir_auth(handler):
     async def wrapper(request: web.Request):
         tok = request.headers.get("X-Auth-Token", "")
         if not tok or tok not in state.tokens:
-            return web.json_response({"error": "Sessão bloqueada. Faça login novamente."}, status=401)
+            return web.json_response(
+                {"error": "Sessão bloqueada. Faça login novamente."}, status=401
+            )
         return await handler(request)
 
     return wrapper
@@ -3113,6 +3227,7 @@ async def handle_auth_status(request: web.Request):
             "ghost_mode": bool(state.cfg.get("ghost_mode", True)),
             "use_progress_db": bool(state.cfg.get("use_progress_db", True)),
             "enable_tables": bool(state.cfg.get("enable_tables", True)),
+            "enable_topics": bool(state.cfg.get("enable_topics", True)),
             "tag_style": state.cfg.get("tag_style", "letras000"),
             "tag_prefix": state.cfg.get("tag_prefix", "AA"),
             "pin_general_table": bool(state.cfg.get("pin_general_table", True)),
@@ -3127,7 +3242,9 @@ async def handle_send_code(request: web.Request):
     body = await request.json()
     api_id = str(body.get("api_id") or "").strip()
     api_hash = str(body.get("api_hash") or "").strip()
-    session_name = re.sub(r"[^a-zA-Z0-9_-]", "_", str(body.get("session_name") or "conta_principal"))
+    session_name = re.sub(
+        r"[^a-zA-Z0-9_-]", "_", str(body.get("session_name") or "conta_principal")
+    )
     phone = str(body.get("phone") or "").strip()
 
     if not api_id or not api_hash or not phone:
@@ -3143,18 +3260,34 @@ async def handle_send_code(request: web.Request):
             await state.pending_auth_client.disconnect()
         except Exception:
             pass
+        state.pending_auth_client = None
 
-    client = TelegramClient(str(SESSIONS_DIR / session_name), int(api_id), api_hash)
+    if state.user_client:
+        try:
+            await state.user_client.stop()
+        except Exception:
+            pass
+        state.user_client = None
+
+    client = _build_pyro_client(
+        session_name=session_name,
+        api_id=int(api_id),
+        api_hash=api_hash,
+    )
     await client.connect()
 
-    if await client.is_user_authorized():
+    try:
+        await client.get_me()
         state.user_client = client
         await state.atualizar_diagnostico_conta()
         return web.json_response({"already_authorized": True})
+    except Exception:
+        pass
 
-    await client.send_code_request(phone)
+    sent = await client.send_code(phone)
     state.pending_auth_client = client
     state.pending_phone = phone
+    state.pending_phone_code_hash = sent.phone_code_hash
     return web.json_response({"already_authorized": False})
 
 
@@ -3166,12 +3299,12 @@ async def handle_verify_code(request: web.Request):
         return web.json_response({"error": "Envie o código primeiro."}, status=400)
 
     try:
-        await client.sign_in(state.pending_phone, code)
+        await client.sign_in(state.pending_phone, state.pending_phone_code_hash, code)
         state.user_client = client
         state.pending_auth_client = None
         await state.atualizar_diagnostico_conta()
         return web.json_response({"need_password": False})
-    except SessionPasswordNeededError:
+    except SessionPasswordNeeded:
         return web.json_response({"need_password": True})
     except Exception as e:
         return web.json_response({"error": str(e)}, status=400)
@@ -3185,12 +3318,12 @@ async def handle_verify_password(request: web.Request):
         return web.json_response({"error": "Fluxo de login não iniciado."}, status=400)
 
     try:
-        await client.sign_in(password=pwd)
+        await client.check_password(pwd)
         state.user_client = client
         state.pending_auth_client = None
         await state.atualizar_diagnostico_conta()
         return web.json_response({"ok": True})
-    except PasswordHashInvalidError:
+    except PasswordHashInvalid:
         return web.json_response({"error": "Senha 2FA incorreta."}, status=400)
     except Exception as e:
         return web.json_response({"error": str(e)}, status=400)
@@ -3200,12 +3333,16 @@ async def handle_unlock(request: web.Request):
     body = await request.json()
     sym = str(body.get("symbol") or "").strip().lower()
     if sym not in {"x", "✕", "×", "✖"}:
-        return web.json_response({"error": "Confirme o símbolo ✕ (ou digite x) para entrar."}, status=403)
+        return web.json_response(
+            {"error": "Confirme o símbolo ✕ (ou digite x) para entrar."}, status=403
+        )
 
     try:
         await state.atualizar_diagnostico_conta()
     except Exception as e:
-        return web.json_response({"error": f"Conta Telegram não autenticada: {e}"}, status=400)
+        return web.json_response(
+            {"error": f"Conta Telegram não autenticada: {e}"}, status=400
+        )
 
     tok = secrets.token_hex(24)
     state.tokens.add(tok)
@@ -3291,7 +3428,9 @@ async def handle_presets_delete(request: web.Request):
     pid = request.match_info["pid"]
     presets = [p for p in state.cfg.get("presets", []) if p["id"] != pid]
     if not presets:
-        return web.json_response({"error": "Mantenha pelo menos um padrão cadastrado."}, status=400)
+        return web.json_response(
+            {"error": "Mantenha pelo menos um padrão cadastrado."}, status=400
+        )
     state.cfg["presets"] = presets
     if state.cfg.get("active_preset_id") == pid:
         state.cfg["active_preset_id"] = presets[0]["id"]
@@ -3354,20 +3493,35 @@ async def handle_bots_delete(request: web.Request):
 
 @exigir_auth
 async def handle_dialogs(request: web.Request):
-    client = await state.garantir_user_client()
-    dialogs = []
-    async for d in client.iter_dialogs(limit=120):
-        ent = d.entity
-        if isinstance(ent, Channel):
-            tipo = "Fórum" if getattr(ent, "forum", False) else ("Grupo" if ent.megagroup else "Canal")
-        elif isinstance(ent, Chat):
-            tipo = "Grupo"
-        else:
-            continue
-        dialogs.append({"id": utils.get_peer_id(ent), "name": d.name, "type": tipo})
-    if state.ghost:
-        await state.ghost.forcar_offline()
-    return web.json_response({"dialogs": dialogs})
+    try:
+        client = await state.garantir_user_client()
+        dialogs = []
+        async for d in client.get_dialogs(limit=120):
+            chat = d.chat
+            ctype = getattr(chat, "type", None)
+            if ctype in CHANNEL_LIKE_TYPES:
+                tipo = (
+                    "Fórum"
+                    if getattr(chat, "is_forum", False)
+                    else ("Grupo" if ctype == enums.ChatType.SUPERGROUP else "Canal")
+                )
+            elif ctype == enums.ChatType.GROUP:
+                tipo = "Grupo"
+            else:
+                continue
+            dialogs.append(
+                {
+                    "id": int(chat.id),
+                    "name": getattr(chat, "title", None) or str(chat.id),
+                    "type": tipo,
+                }
+            )
+        if state.ghost:
+            await state.ghost.forcar_offline()
+        return web.json_response({"dialogs": dialogs})
+    except Exception as e:
+        logging.exception("Erro ao listar diálogos no Pyrogram")
+        return web.json_response({"error": str(e)}, status=400)
 
 
 @exigir_auth
@@ -3416,12 +3570,20 @@ async def handle_scan_local(request: web.Request):
 async def handle_check_remote(request: web.Request):
     body = await request.json()
     try:
+        dest_raw = str(body.get("dest_id") or "").strip()
+        if not dest_raw:
+            return web.json_response(
+                {"error": "Selecione um canal ou grupo de destino antes de escanear."},
+                status=400,
+            )
+        dest_id = int(dest_raw)
         client = await state.garantir_user_client()
         raiz = Path(str(body.get("root_path") or "").strip().strip('"')).resolve()
         modo = body.get("org_mode", "subpastas")
-        dest_id = int(body["dest_id"])
         state.log("Iniciando scanner do destino no Telegram...", "info")
-        res = await escanear_arquivos_no_destino(client, dest_id, raiz, modo, max_messages=None)
+        res = await escanear_arquivos_no_destino(
+            client, dest_id, raiz, modo, max_messages=None
+        )
         state.log(
             f"Scanner concluído ({res['scanned_messages']} msgs): {res['existing_count']} de "
             f"{res['total_local']} arquivo(s) já estão em '{res['dest_name']}' "
@@ -3438,7 +3600,9 @@ async def handle_check_remote(request: web.Request):
 @exigir_auth
 async def handle_upload_start(request: web.Request):
     if state.upload_task and not state.upload_task.done():
-        return web.json_response({"error": "Já existe uma tarefa em andamento."}, status=409)
+        return web.json_response(
+            {"error": "Já existe uma tarefa em andamento."}, status=409
+        )
     params = await request.json()
     state.cancel_event.clear()
     state.active_run_id += 1
@@ -3471,9 +3635,9 @@ async def handle_organize_topics(request: web.Request):
     try:
         src_id = int(request.query.get("source_id", "0"))
         client = await state.garantir_user_client()
-        ent = await client.get_entity(src_id)
-        eh_forum = bool(isinstance(ent, Channel) and getattr(ent, "forum", False))
-        topics = await listar_topicos_forum(client, ent) if eh_forum else []
+        chat = await client.get_chat(src_id)
+        eh_forum = bool(getattr(chat, "is_forum", False))
+        topics = await listar_topicos_forum(client, chat) if eh_forum else []
         return web.json_response({"is_forum": eh_forum, "topics": topics})
     except Exception as e:
         return web.json_response({"error": str(e)}, status=400)
@@ -3506,7 +3670,9 @@ async def handle_organize_modules(request: web.Request):
 @exigir_auth
 async def handle_organize_start(request: web.Request):
     if state.upload_task and not state.upload_task.done():
-        return web.json_response({"error": "Já existe uma tarefa em andamento."}, status=409)
+        return web.json_response(
+            {"error": "Já existe uma tarefa em andamento."}, status=409
+        )
     params = await request.json()
     state.cancel_event.clear()
     state.active_run_id += 1
@@ -3525,8 +3691,12 @@ async def handle_ws(request: web.Request):
     state.ws_clients.add(ws)
 
     try:
-        await ws.send_str(json.dumps({"type": "logs_init", "data": state.logs[-100:]}, ensure_ascii=False))
-        await ws.send_str(json.dumps({"type": "status", "data": state.upload_status}, ensure_ascii=False))
+        await ws.send_str(
+            json.dumps({"type": "logs_init", "data": state.logs[-100:]}, ensure_ascii=False)
+        )
+        await ws.send_str(
+            json.dumps({"type": "status", "data": state.upload_status}, ensure_ascii=False)
+        )
         async for _ in ws:
             pass
     except asyncio.CancelledError:
@@ -3547,14 +3717,19 @@ async def on_shutdown(app: web.Application):
             await asyncio.wait_for(state.upload_task, timeout=2.0)
         except Exception:
             pass
+    for t in list(state._bg_tasks):
+        if not t.done():
+            t.cancel()
+    if state._bg_tasks:
+        await asyncio.gather(*list(state._bg_tasks), return_exceptions=True)
     for ws in list(state.ws_clients):
         try:
             await ws.close()
         except Exception:
             pass
-    if state.user_client and state.user_client.is_connected():
+    if state.user_client and getattr(state.user_client, "is_connected", False):
         try:
-            await asyncio.wait_for(state.user_client.disconnect(), timeout=2.0)
+            await asyncio.wait_for(state.user_client.stop(), timeout=2.0)
         except Exception:
             pass
 
@@ -3602,5 +3777,5 @@ def criar_app() -> web.Application:
 
 
 if __name__ == "__main__":
-    print("✕ Telegram Uploader Pro — rodando em http://127.0.0.1:8080")
+    print("✕ Telegram Uploader Pro (Pyrogram) — rodando em http://127.0.0.1:8080")
     web.run_app(criar_app(), host="127.0.0.1", port=8080)
